@@ -102,7 +102,7 @@ module Layouts =
             link [ _rel "icon"; _type "image/png"; _sizes "32x32"; _href "/favicon/favicon-32x32.png" ]
             link [ _rel "apple-touch-icon"; _sizes "180x180"; _href "/favicon/apple-touch-icon.png" ]
             link [ _rel "manifest"; _href "/site.webmanifest" ]
-            link [ _rel "preload"; _href "/fonts/fira-sans-latin-400-normal.woff2"; attr "as" "font"; _type "font/woff2"; flag "crossorigin" ]
+            link [ _rel "preload"; _href "/fonts/ibm-plex-sans-latin-wght-normal.woff2"; attr "as" "font"; _type "font/woff2"; flag "crossorigin" ]
             link [ _rel "preload"; _href "/fonts/metamorphous-latin-400-normal.woff2"; attr "as" "font"; _type "font/woff2"; flag "crossorigin" ]
 
             if ctx.NoIndex then
