@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://github.com/itsdanieldk/yggdrasil/actions/workflows/ci.yml"><img src="https://github.com/itsdanieldk/yggdrasil/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/.NET-10-512BD4.svg?logo=dotnet" alt=".NET 10">
+  <img src="https://img.shields.io/badge/.NET-11-512BD4.svg?logo=dotnet" alt=".NET 11">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://itsdaniel.dk"><img src="https://img.shields.io/badge/site-itsdaniel.dk-000000.svg" alt="itsdaniel.dk"></a>
 </p>
@@ -26,7 +26,7 @@ works; this one deploys to Vercel.
 
 ## Usage
 
-Needs the .NET 10 SDK, pinned in `global.json`.
+Needs the .NET 11 SDK, pinned in `global.json`.
 
 ```sh
 dotnet run --project src/Yggdrasil.Generate    # build the site into dist/
