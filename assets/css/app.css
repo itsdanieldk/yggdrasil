@@ -9,8 +9,8 @@
 
 @theme {
   --font-sans:
-    "Fira Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-mono: "Fira Code", monospace;
+    "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono: "Iosevka", monospace;
   --font-title: "Metamorphous", serif;
   --color-canvas: #f0efed;
   --color-accent: #7c5cdb;

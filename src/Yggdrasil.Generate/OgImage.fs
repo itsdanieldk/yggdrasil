@@ -49,8 +49,8 @@ let private loadTypeface (path: string) =
 let private loadFonts (fontsDir: string) =
     let load name = loadTypeface (Path.Combine(fontsDir, name))
     { Wordmark = load "metamorphous-latin-400-normal.ttf"
-      Sans = load "fira-sans-latin-400-normal.ttf"
-      SansBold = load "fira-sans-latin-700-normal.ttf" }
+      Sans = load "ibm-plex-sans-latin-400-normal.ttf"
+      SansBold = load "ibm-plex-sans-latin-700-normal.ttf" }
 
 let private baselineFor (font: SKFont) (top: float32) =
     top - font.Metrics.Ascent
