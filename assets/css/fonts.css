@@ -6,10 +6,11 @@
   (sha256 98d75a7d3587c6f981b999ed9229100babe102cb7917018963bca8aed567bbeb). Each of Regular, Italic and SemiBold
   went through fontTools 4.60.2 with:
 
-    pyftsubset Iosevka-<Face>.ttf --flavor=woff2 --unicodes="<the unicode-range below>"
+    pyftsubset Iosevka-<Face>.ttf --flavor=woff2 --unicodes="<the unicode-range below>" --layout-features-=calt
 
-  The default layout features keep the calt ligatures (->, =>, !=) and drop the cv/ss alternates. There is no 700:
-  the highlight theme's bold tokens match the 600 face instead of a synthesised bold.
+  Dropping calt removes Iosevka's ligatures (->, =>, !=) from the files themselves, so code shows the characters
+  as typed; the default feature set already drops the cv/ss alternates. There is no 700: the highlight theme's
+  bold tokens match the 600 face instead of a synthesised bold.
 */
 
 @font-face {
