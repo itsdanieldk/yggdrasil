@@ -2,7 +2,7 @@
 title: "FIO"
 description: "A type-safe, purely functional effect system for F#."
 date: 2025-11-02
-updatedDate: 2026-07-13
+updatedDate: 2026-12-01
 tags: ["F#", "concurrency", "effect system"]
 featured: true
 repoURL: "https://github.com/fs-fio/fio"
@@ -66,12 +66,10 @@ let forked = FIO.succeed("Hello, concurrency! 🚀").Fork() >>= fun fiber -> fib
 
 Effects are interpreted by a runtime, and you can pick the one that fits:
 
-| Runtime               | Notes                                                              |
-| --------------------- | ------------------------------------------------------------------ |
-| `DirectRuntime`       | Single-threaded, synchronous. Handy for tests and simple programs. |
-| `PollingRuntime`      | Multi-threaded, linear-time handling of blocked fibers (polling).  |
-| `SignalingRuntime`    | Multi-threaded, event-driven handling of blocked fibers.           |
-| `WorkStealingRuntime` | Multi-threaded, work-stealing scheduler. **The default.**          |
+| Runtime               | Notes                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `DirectRuntime`       | One .NET task per fiber, no scheduler of its own. Handy for tests and as a baseline. |
+| `WorkStealingRuntime` | Multi-threaded, work-stealing scheduler. **The default.**                           |
 
 ## Ecosystem
 

@@ -2,7 +2,7 @@
 title: "Understanding Functional Effect Systems"
 description: "What functional effect systems are, why they matter, and how they make side effects composable."
 date: 2026-04-22
-updatedDate: 2026-09-29
+updatedDate: 2026-12-01
 tags: ["functional programming", "F#", "effect system"]
 ---
 
@@ -97,13 +97,13 @@ An effect description is inert. It won't do anything until a runtime interprets 
 
 This separation has a practical consequence that's easy to overlook: you can change how effects are fulfilled without changing the program itself. In ZIO, you provide different `ZLayer` implementations: production layers that hit real databases, test layers backed by in-memory fakes. A program's type, `ZIO[R, E, A]`, declares what it needs, and you provide those dependencies when you run it. This is what makes ZIO programs testable without mocking frameworks or runtime DI containers.
 
-FIO's type, `FIO<'A, 'E>`, has no environment parameter. What you can swap there is the runtime itself, from the single-threaded `DirectRuntime` (handy for tests) to the work-stealing `WorkStealingRuntime` that is the default. That changes how effects are scheduled, not what they do: the program description stays the same, and only the execution strategy changes.
+FIO's type, `FIO<'A, 'E>`, has no environment parameter. What you can swap there is the runtime itself: `DirectRuntime`, which runs each fiber as a plain .NET task with no scheduler of its own (handy for tests), or `WorkStealingRuntime`, the work-stealing default. That changes how effects are scheduled, not what they do: the program description stays the same, and only the execution strategy changes.
 
 ## Concurrency Without the Pain
 
 Traditional concurrent programming means managing threads, locks, shared state, and error handling across all of it. Even with async/await, you're still tracking `Task` lifecycles, cancellation tokens, and exceptions that surface in surprising places. Building FIO's runtimes gave me a healthy respect for this: some of the hardest debugging I've ever done was in FIO's own scheduler, where bugs rarely reproduce when you're actually looking for them.
 
-Effect systems introduce *fibers*: lightweight green threads managed by the runtime, not the OS. Creating a fiber is cheap (you can have thousands or millions), and the runtime handles scheduling across available threads. In F# with FIO:
+Effect systems introduce _fibers_: lightweight green threads managed by the runtime, not the OS. Creating a fiber is cheap (you can have thousands or millions), and the runtime handles scheduling across available threads. In F# with FIO:
 
 ```fsharp
 let processBatch = FIO.forEachPar items processItem
@@ -117,7 +117,7 @@ val processBatch = ZIO.foreachPar(items)(processItem)
 
 Each item gets its own fiber. The runtime schedules them efficiently. If one fails, the others can be interrupted and cleaned up automatically.
 
-This is *structured concurrency*: fibers are scoped to their parent. When a parent effect completes or fails, its child fibers are cancelled and their resources released. Nothing outlives its context.
+This is _structured concurrency_: fibers are scoped to their parent. When a parent effect completes or fails, its child fibers are cancelled and their resources released. Nothing outlives its context.
 
 Writing the same batch by hand — spawning tasks, aggregating results, handling cancellation and partial failures — is several times the code, and the hard parts are exactly the ones you'll get subtly wrong.
 
@@ -129,12 +129,12 @@ Effect systems aren't new, but they've matured a lot in the last few years. A ca
 
 **Cats Effect** takes a different path in the same ecosystem. It ships a concrete `IO` type, but what sets it apart is its typeclasses: libraries are written against them, so they work with any effect type that implements them. Where ZIO is a framework, Cats Effect is more of a standard that libraries build on. It powers http4s, fs2, and doobie, giving you a composable toolkit rather than a single opinionated stack.
 
-**FIO** is my own contribution. I wrote my thesis at DTU in 2022, supervised by [Alceste Scalas](https://people.compute.dtu.dk/~alcsc/), who offered two directions: write a compiler targeting ZIO in Scala, or bring ZIO's ideas to F#, where nothing like it existed. I chose the second. The hardest part wasn't the DSL — it was the runtime. ZIO leans on the JVM's type erasure, while .NET generics are reified, so FIO has to emulate type erasure at runtime to interpret effects of arbitrary types. FIO today has fibers, typed channels, and four interchangeable runtimes, from the single-threaded `DirectRuntime` to the work-stealing default. It's available on [NuGet](https://www.nuget.org/packages/FSharp.FIO), and the [project page](/projects/fio) has the details.
+**FIO** is my own contribution. I wrote my thesis at DTU in 2022, supervised by [Alceste Scalas](https://people.compute.dtu.dk/~alcsc/), who offered two directions: write a compiler targeting ZIO in Scala, or bring ZIO's ideas to F#, where nothing like it existed. I chose the second. The hardest part wasn't the DSL — it was the runtime. ZIO leans on the JVM's type erasure, while .NET generics are reified, so FIO has to emulate type erasure at runtime to interpret effects of arbitrary types. FIO today has fibers, typed channels, and two interchangeable runtimes: a work-stealing default and the simpler `DirectRuntime`. It's available on [NuGet](https://www.nuget.org/packages/FSharp.FIO), and the [project page](/projects/fio) has the details.
 
 What all three share is the same core insight: treat effects as values, compose them purely, and let a runtime handle execution.
 
 ## Why This Matters
 
-If the principles of functional programming are about how to *think* about code, effect systems are about building real programs without abandoning those principles. Separation of effects becomes a guarantee, enforced by types and managed by a runtime, instead of a convention that survives only as long as the team's discipline.
+If the principles of functional programming are about how to _think_ about code, effect systems are about building real programs without abandoning those principles. Separation of effects becomes a guarantee, enforced by types and managed by a runtime, instead of a convention that survives only as long as the team's discipline.
 
 I should be honest about where I stand, though: I don't use effect systems at work. My day job is Elixir, where concurrency means processes and supervision trees rather than typed effects — the BEAM answers many of the same questions differently: isolate the failure in a process, let it crash, have a supervisor restart it. So FIO remains a nights-and-weekends project. What transfers is the mindset: I'm far more deliberate about where side effects live, and in Elixir that's discipline, not something the compiler enforces.

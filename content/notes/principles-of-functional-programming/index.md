@@ -42,7 +42,7 @@ callCost 2.50 10.0 // 25.0, always the same
 
 The pure version takes everything it needs as arguments. Testing it requires no setup: pass values in, check what comes out.
 
-A useful test for purity: if you can replace a function call with its result and nothing changes, the function is pure. This property is called *referential transparency*.
+A useful test for purity: if you can replace a function call with its result and nothing changes, the function is pure. This property is called _referential transparency_.
 
 ```fsharp
 let square x = x * x
@@ -61,15 +61,15 @@ let numbers = [1; 2; 3]
 let newNumbers = 0 :: numbers // [0; 1; 2; 3], original list unchanged
 ```
 
-This sounds wasteful, but functional data structures are *persistent*: they share structure with previous versions instead of copying. Prepending `0` above allocates a single node; the new list reuses `[1; 2; 3]` as its tail. Immutable operations are usually cheaper than people expect.
+This sounds wasteful, but functional data structures are _persistent_: they share structure with previous versions instead of copying. Prepending `0` above allocates a single node; the new list reuses `[1; 2; 3]` as its tail. Immutable operations are usually cheaper than people expect.
 
 The payoff is that data can't change out from under you, which removes a whole class of bugs — especially in concurrent code, where shared mutable state causes most of the misery.
 
-To be clear, I still write `let mutable` inside a function when a local loop is the clearest way to express something. Contained mutation is an implementation detail. It's *shared* mutation that hurts.
+To be clear, I still write `let mutable` inside a function when a local loop is the clearest way to express something. Contained mutation is an implementation detail. It's _shared_ mutation that hurts.
 
 ## Expressions, Not Statements
 
-In most imperative languages, `if` blocks and loops are *statements*: they do something but produce no value. In functional programming, almost everything is an *expression* that evaluates to a value.
+In most imperative languages, `if` blocks and loops are _statements_: they do something but produce no value. In functional programming, almost everything is an _expression_ that evaluates to a value.
 
 ```fsharp
 let score = 72
@@ -109,9 +109,9 @@ let triple = multiplier 3
 triple 5 // 15
 ```
 
-Notice how `multiply` still has access to `factor` after `multiplier` returns. This is a *closure*: the inner function captures variables from its enclosing scope.
+Notice how `multiply` still has access to `factor` after `multiplier` returns. This is a _closure_: the inner function captures variables from its enclosing scope.
 
-Once functions are values, you can write *higher-order functions*, functions that take other functions as arguments:
+Once functions are values, you can write _higher-order functions_, functions that take other functions as arguments:
 
 ```fsharp
 let doubled = List.map (fun x -> x * 2) [1; 2; 3] // [2; 4; 6]
@@ -122,7 +122,7 @@ let evens = List.filter (fun x -> x % 2 = 0) [1; 2; 3; 4] // [2; 4]
 
 ## Currying and Partial Application
 
-In F#, every multi-parameter function is actually a chain of single-parameter functions. This is called *currying*. It means you can supply some arguments now and get back a function waiting for the rest.
+In F#, every multi-parameter function is actually a chain of single-parameter functions. This is called _currying_. It means you can supply some arguments now and get back a function waiting for the rest.
 
 ```fsharp
 let add x y = x + y // Curried by default
@@ -149,7 +149,7 @@ let incrementThenDouble = increment >> double
 incrementThenDouble 3 // 8
 ```
 
-The `>>` operator feeds the output of the first function into the second, so the code states *what* transforms happen rather than the mechanics of passing values along.
+The `>>` operator feeds the output of the first function into the second, so the code states _what_ transforms happen rather than the mechanics of passing values along.
 
 ## Recursion
 
@@ -176,7 +176,7 @@ That said, explicit recursion isn't your everyday tool. Higher-order functions l
 
 ## Declarative Thinking
 
-Functional programming nudges you toward saying *what* you want rather than spelling out *how* to get there. Say you need the total airtime across completed calls:
+Functional programming nudges you toward saying _what_ you want rather than spelling out _how_ to get there. Say you need the total airtime across completed calls:
 
 ```fsharp
 type Call = { Minutes: float; Completed: bool }
@@ -227,7 +227,7 @@ let missing = radios |> List.tryFind (fun id -> id = "RAD-042")
 
 There's no `NullReferenceException` waiting to happen. The type says the value might be absent, so you have to unwrap it before you can use it as a `string`, and unwrapping it with a `match` means handling both cases.
 
-`Option` is a *discriminated union*: a type with named cases. You can define your own to model domain state. A radio on the network, for instance, is always in exactly one of a few states:
+`Option` is a _discriminated union_: a type with named cases. You can define your own to model domain state. A radio on the network, for instance, is always in exactly one of a few states:
 
 ```fsharp
 type RadioState =

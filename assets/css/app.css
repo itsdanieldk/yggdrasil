@@ -9,7 +9,8 @@
 
 @theme {
   --font-sans:
-    "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-mono: "Iosevka", monospace;
   --font-title: "Metamorphous", serif;
   --color-canvas: #f0efed;
@@ -145,6 +146,87 @@ blockquote::after {
 
 article hr {
   @apply border-black/10 dark:border-white/15;
+}
+
+/*
+  Inline SVG diagrams in a post's Markdown. They draw in currentColor and the accent, so one copy follows both
+  themes. Each panel is its own SVG, stacked: side by side, the prose column would shrink their text to ~11px.
+*/
+article figure.diagram svg {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+}
+
+article figure.diagram svg + svg {
+  margin-top: 1.5rem;
+}
+
+article figure.diagram rect,
+article figure.diagram path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+article figure.diagram marker path {
+  fill: currentColor;
+  stroke: none;
+}
+
+article figure.diagram text {
+  fill: currentColor;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+article figure.diagram .heading {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+article figure.diagram .label {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+article figure.diagram .new rect {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+article figure.diagram .new text {
+  fill: var(--color-accent);
+}
+
+article figure.diagram .faded {
+  opacity: 0.55;
+}
+
+article figure.diagram .dashed {
+  stroke-dasharray: 4 3;
+}
+
+/*
+  The caption takes the panels' width and sits under a rule, so it reads as part of the figure. Left at the
+  prose column's full width, it looked like a stray paragraph below the diagram.
+*/
+article figure.diagram figcaption {
+  max-width: 22rem;
+  margin: 1.5rem auto 0;
+  padding-top: 0.75rem;
+  border-top-width: 1px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  @apply border-black/10 dark:border-white/15;
+}
+
+article figure.diagram figcaption strong {
+  @apply text-black dark:text-white;
 }
 
 img:not([class*="rounded"]) {
