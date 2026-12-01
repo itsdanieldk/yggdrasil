@@ -132,8 +132,19 @@ jobs:
           # The HTTP status of $url$1, saving the body to $2 when one is given.
           status() { curl -sS -o "${2:-/dev/null}" -w '%{http_code}' "${bypass[@]}" "$url$1"; }
 
-          code=$(status /)
-          [ "$code" = "200" ] || fail "home page returned HTTP $code"
+          # vercel deploy reports Ready before the new URL answers everywhere, and a request in that window gets a
+          # 404 although the build is fine; from 2026-11-30 every deploy lost that race, reruns included. So wait
+          # for / before checking anything else. Vercel's own 404s carry x-vercel-error (DEPLOYMENT_NOT_FOUND for a
+          # URL it can't route yet), so the log tells a slow platform apart from a build that has no home page.
+          home="$RUNNER_TEMP/home-headers"
+          for attempt in $(seq 30); do
+            code=$(curl -sS -o /dev/null -D "$home" -w '%{http_code}' "${bypass[@]}" "$url/" || true)
+            [ "$code" = "200" ] && break
+            error=$(grep -i '^x-vercel-error:' "$home" | tr -d '\r' || true)
+            echo "attempt $attempt: / returned HTTP $code${error:+, $error}"
+            sleep 2
+          done
+          [ "$code" = "200" ] || fail "home page returned HTTP $code after $attempt attempts${error:+, $error}"
 
           headers=$(curl -sSI "${bypass[@]}" "$url/")
           for header in content-security-policy strict-transport-security x-content-type-options; do
