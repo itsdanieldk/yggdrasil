@@ -25,6 +25,11 @@ let private titleSizes = [ 78f; 70f; 62f; 54f; 48f; 42f ]
 let private titleTop = 220f
 let private titleMaxHeight = 300f
 
+type private Card =
+    { Path: string
+      Title: string
+      Tags: string list }
+
 type private CardFonts =
     { Wordmark: SKTypeface
       Sans: SKTypeface
@@ -144,7 +149,7 @@ let private drawCard (config: SiteConfig) (fonts: CardFonts) (title: string) (ta
 
 // The card fonts are Latin subsets and Skia has no fallback font, so any other character would be drawn as
 // an empty box. Fail instead, naming the card and the characters.
-let private glyphErrors (config: SiteConfig) (fonts: CardFonts) (cards: (string * string * string list) list) =
+let private glyphErrors (config: SiteConfig) (fonts: CardFonts) (cards: Card list) =
     use wordmarkFont = newFont fonts.Wordmark 48f
     use titleFont = newFont fonts.SansBold 48f
     use tagFont = newFont fonts.Sans 30f
@@ -163,24 +168,29 @@ let private glyphErrors (config: SiteConfig) (fonts: CardFonts) (cards: (string 
 
     [ yield! check Site.defaultOgImagePath wordmarkFont config.Name
 
-      for card, title, tags in cards do
-          yield! check card titleFont title
+      for card in cards do
+          yield! check card.Path titleFont card.Title
 
-          for tag in tags do
-              yield! check card tagFont tag ]
+          for tag in card.Tags do
+              yield! check card.Path tagFont tag ]
 
 let generateAll (config: SiteConfig) (fontsDir: string) (distDir: string) (notes: Note list) (projects: Project list) =
     use fonts = loadFonts fontsDir
 
+    let entryCard (entry: FeedEntry) =
+        { Path = Site.ogImagePath entry.Collection entry.Article.Id
+          Title = entry.Article.Title
+          Tags = List.truncate 3 entry.Article.Tags }
+
     let cards =
-        (Site.defaultOgImagePath, $"{config.Author} — {config.Tagline}", config.OgDefaultTags)
-        :: [ for n in notes -> Site.ogImagePath "notes" n.Id, n.Title, List.truncate 3 n.Tags ]
-        @ [ for p in projects -> Site.ogImagePath "projects" p.Id, p.Title, List.truncate 3 p.Tags ]
+        { Path = Site.defaultOgImagePath
+          Title = $"{config.Author} — {config.Tagline}"
+          Tags = config.OgDefaultTags }
+        :: List.map (FeedEntry.Note >> entryCard) notes
+        @ List.map (FeedEntry.Project >> entryCard) projects
 
-    match glyphErrors config fonts cards with
-    | [] ->
-        for card, title, tags in cards do
-            drawCard config fonts title tags (Path.Combine(distDir, card.TrimStart '/'))
-
-        Ok()
-    | errors -> Error errors
+    glyphErrors config fonts cards
+    |> Result.ofErrors
+    |> Result.map (fun () ->
+        for card in cards do
+            drawCard config fonts card.Title card.Tags (Path.Combine(distDir, card.Path.TrimStart '/')))

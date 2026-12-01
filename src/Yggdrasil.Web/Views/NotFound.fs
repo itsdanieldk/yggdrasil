@@ -7,8 +7,6 @@ open Giraffe.ViewEngine
 
 module NotFound =
 
-    let private txt = encodedText
-
     let page (config: SiteConfig) =
         let body =
             Components.container [
@@ -19,8 +17,8 @@ module NotFound =
                         p [ _class "text-lg" ] [ txt "Sorry, the page you're looking for doesn't exist or has been moved." ]
                     ]
                     div [ _class "animate flex flex-col sm:flex-row gap-4 justify-center"; Components.stagger 1 ] [
-                        Components.textButton "/" false "" [ txt "Go to home" ]
-                        Components.textButton "/notes" false "" [ txt "Browse notes" ]
+                        Components.textButton "/" [ txt "Go to home" ]
+                        Components.textButton "/notes" [ txt "Browse notes" ]
                     ]
                 ]
             ]

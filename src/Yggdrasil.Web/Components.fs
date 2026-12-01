@@ -7,26 +7,23 @@ open Giraffe.ViewEngine
 open System
 open System.Globalization
 
-module Components =
+// Opened wherever Yggdrasil.Web is, so every view shares one definition of each.
+[<AutoOpen>]
+module Html =
 
-    let private txt = encodedText
+    let txt = encodedText
+
+    // A link that leaves the site opens a new tab without handing it window.opener.
+    let externalAttrs (external: bool) =
+        if external then [ _target "_blank"; _rel "noopener noreferrer" ] else []
+
+module Components =
 
     let private cls (parts: string list) =
         _class (parts |> List.filter (String.IsNullOrEmpty >> not) |> String.concat " ")
 
-    let private optAttr (cond: bool) (a: XmlAttribute) =
-        if cond then
-            [ a ]
-        else
-            []
-
     let stagger (i: int) =
         _style $"--i:{i}"
-
-    let entryPath (e: FeedEntry) =
-        match e with
-        | FeedEntry.Note n -> $"/notes/{n.Id}"
-        | FeedEntry.Project p -> $"/projects/{p.Id}"
 
     let tagPath (tag: string) =
         $"/tags/{Util.slugifyTag tag}"
@@ -51,14 +48,13 @@ module Components =
 
     let siteLink (o: LinkOpts) (href: string) (children: XmlNode list) =
         a
-            ([ _href href ]
-             @ optAttr o.External (_target "_blank")
-             @ optAttr o.External (_rel "noopener noreferrer")
-             @ [ cls
-                     [ "inline-block decoration-black/15 dark:decoration-white/30 hover:decoration-accent text-current hover:text-accent transition-colors duration-300 ease-in-out"
-                       if o.Underline then "underline underline-offset-4" else ""
-                       o.Class ] ]
-             @ o.Extra)
+            [ _href href
+              yield! externalAttrs o.External
+              cls
+                  [ "inline-block decoration-black/15 dark:decoration-white/30 hover:decoration-accent text-current hover:text-accent transition-colors duration-300 ease-in-out"
+                    if o.Underline then "underline underline-offset-4" else ""
+                    o.Class ]
+              yield! o.Extra ]
             children
 
     let arrowIcon (className: string) =
@@ -79,28 +75,26 @@ module Components =
     let private cardMeta (e: FeedEntry) =
         match e with
         | FeedEntry.Note n -> n.ReadingTime :: n.Tags
-        | FeedEntry.Project p -> p.Tags
+        | FeedEntry.Project p -> p.Article.Tags
 
     let arrowCard (entry: FeedEntry) =
         let meta = cardMeta entry
 
-        a [ _href (entryPath entry); _class "hover-card relative group flex py-4 px-5 pr-12 rounded-lg" ] [
+        a [ _href entry.Path; _class "hover-card relative group flex py-4 px-5 pr-12 rounded-lg" ] [
             div [ _class "flex flex-col flex-1" ] [
-                div [ _class "font-semibold text-lg" ] [ txt entry.Title ]
-                div [ _class "text-base" ] [ txt entry.Description ]
+                div [ _class "font-semibold text-lg" ] [ txt entry.Article.Title ]
+                div [ _class "text-base" ] [ txt entry.Article.Description ]
                 if not (List.isEmpty meta) then
                     div [ _class "mt-1 text-sm text-black/40 dark:text-white/40" ] [ txt (String.concat " · " meta) ]
             ]
             arrowIcon "absolute top-1/2 right-3 -translate-y-1/2 size-6 rotate-180"
         ]
 
-    let textButton (href: string) (external: bool) (className: string) (children: XmlNode list) =
-        a
-            ([ _href href ]
-             @ optAttr external (_target "_blank")
-             @ optAttr external (_rel "noopener noreferrer")
-             @ [ cls [ "hover-card inline-flex items-center justify-center px-6 py-3 rounded-lg"; className ] ])
-            children
+    let cardList (entries: FeedEntry list) =
+        ul [ _class "flex flex-col gap-4" ] [ for entry in entries -> li [] [ arrowCard entry ] ]
+
+    let textButton (href: string) (children: XmlNode list) =
+        a [ _href href; _class "hover-card inline-flex items-center justify-center px-6 py-3 rounded-lg" ] children
 
     let backToPrev (href: string) (children: XmlNode list) =
         a [ _id "back-to-prev"; _href href; _class "hover-card relative group w-fit flex pl-7 pr-3 py-1.5 flex-nowrap rounded" ] [
@@ -129,19 +123,18 @@ module Components =
             ]
         ]
 
-    let private navCard (rotated: bool) (labelBefore: bool) (labelText: string) (entry: FeedEntry) =
-        let arrow = arrowIcon (if rotated then "size-3.5 rotate-180" else "size-3.5")
-
-        a [ _href (entryPath entry); _class "hover-card group flex flex-col py-3 px-4 rounded-lg" ] [
+    // The previous post's arrow points back ahead of its label; the next post's follows it, pointing on.
+    let private navCard (isNext: bool) (entry: FeedEntry) =
+        a [ _href entry.Path; _class "hover-card group flex flex-col py-3 px-4 rounded-lg" ] [
             span [ _class "text-xs text-black/40 dark:text-white/40 mb-1 inline-flex items-center gap-1" ] [
-                if labelBefore then
-                    yield txt (labelText + " ")
-                    yield arrow
+                if isNext then
+                    txt "Next "
+                    arrowIcon "size-3.5 rotate-180"
                 else
-                    yield arrow
-                    yield txt (" " + labelText)
+                    arrowIcon "size-3.5"
+                    txt " Previous"
             ]
-            span [ _class "text-sm font-semibold line-clamp-1" ] [ txt entry.Title ]
+            span [ _class "text-sm font-semibold line-clamp-1" ] [ txt entry.Article.Title ]
         ]
 
     let postNavigation (prev: FeedEntry option) (next: FeedEntry option) =
@@ -149,12 +142,12 @@ module Components =
               nav [ _class "animate flex gap-4 mt-16"; attr "aria-label" "Previous and next posts" ] [
                   div [ _class "flex-1" ] [
                       match prev with
-                      | Some p -> navCard false false "Previous" p
+                      | Some p -> navCard false p
                       | None -> ()
                   ]
                   div [ _class "flex-1" ] [
                       match next with
-                      | Some n -> navCard true true "Next" n
+                      | Some n -> navCard true n
                       | None -> ()
                   ]
               ] ]
@@ -168,7 +161,7 @@ module Components =
     let fragranceCard (f: Fragrance) =
         let meta = Fragrance.meta f
 
-        a [ _href f.Url; _target "_blank"; _rel "noopener noreferrer"; _class "hover-card relative group flex items-center gap-4 py-4 px-5 pr-12 rounded-lg" ] [
+        a [ _href f.Url; yield! externalAttrs true; _class "hover-card relative group flex items-center gap-4 py-4 px-5 pr-12 rounded-lg" ] [
             img [ _src f.Image; attr "srcset" $"{f.Image} 1x, {f.Image2x} 2x"; _alt ""; _width "64"; _height "64"; attr "loading" "lazy"; attr "decoding" "async"; _class "size-16 shrink-0 object-cover rounded" ]
             div [ _class "flex flex-col flex-1" ] [
                 div [ _class "font-semibold text-lg" ] [ txt f.Name ]
@@ -242,8 +235,5 @@ module Components =
                 h2 [ _class "text-sm font-semibold uppercase tracking-wider text-black/40 dark:text-white/40" ] [ txt title ]
                 siteLink link linkHref [ txt linkLabel ]
             ]
-            ul [ _class "flex flex-col gap-4" ] [
-                for entry in entries do
-                    li [] [ arrowCard entry ]
-            ]
+            cardList entries
         ]

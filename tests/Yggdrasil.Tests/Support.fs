@@ -2,20 +2,15 @@ module Yggdrasil.Tests.Support
 
 open Yggdrasil.Content
 
+open System
 open System.IO
 
 open Giraffe.ViewEngine
 
 let projectRoot =
-    let rec find (dir: DirectoryInfo) =
-        if isNull dir then
-            failwith "could not locate the project root (global.json) above the test assembly"
-        elif File.Exists(Path.Combine(dir.FullName, "global.json")) then
-            dir.FullName
-        else
-            find dir.Parent
-
-    find (DirectoryInfo System.AppContext.BaseDirectory)
+    match Yggdrasil.Generate.Config.tryFindProjectRoot () with
+    | Some root -> root
+    | None -> failwith "could not locate the project root (global.json) above the test assembly"
 
 let contentPaths =
     { ContentRoot = Path.Combine(projectRoot, "content")
@@ -33,6 +28,22 @@ let content =
 
 let highlighter = Highlight.create contentPaths.GrammarRoot
 
+// A fresh directory holding `files` (relative path, contents) for f to work in, deleted afterwards.
+let withTempDir (files: (string * string) list) (f: string -> 'a) =
+    let root = Path.Combine(Path.GetTempPath(), $"yggdrasil-test-{Guid.NewGuid():N}")
+    Directory.CreateDirectory root |> ignore
+
+    try
+        for relative, contents in files do
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, contents)
+
+        f root
+    finally
+        if Directory.Exists root then
+            Directory.Delete(root, true)
+
 let renderNode (node: XmlNode) =
     RenderView.AsString.htmlNode node
 
@@ -48,7 +59,7 @@ let noteRoute (id: string) =
 
 let projectRoute (id: string) =
     routeIn content (function
-        | ProjectShow(p, _, _) -> p.Id = id
+        | ProjectShow(p, _, _) -> p.Article.Id = id
         | _ -> false)
 
 let tagRoute (tag: string) =

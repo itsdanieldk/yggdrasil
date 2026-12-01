@@ -94,42 +94,43 @@ module Highlight =
            && scope.StartsWith(selector, StringComparison.Ordinal)
            && scope.[selector.Length] = '.'
 
+    // Each selector must match an ancestor further out than the one the selector before it matched.
+    let rec private ancestorsMatch (selectors: string list) (ancestors: string list) =
+        match selectors with
+        | [] -> true
+        | selector :: outerSelectors ->
+            match ancestors |> List.skipWhile (scopeMatches selector >> not) with
+            | [] -> false
+            | _ :: outer -> ancestorsMatch outerSelectors outer
+
     let private ruleApplies (rule: ThemeTrieElementRule) (scopesInnerFirst: string list) =
         if isNull (box rule.parentScopes) || rule.parentScopes.Count = 0 then
             true
         else
             match scopesInnerFirst with
             | own :: ancestors when scopeMatches rule.parentScopes.[0] own ->
-                let mutable remaining = ancestors
-                let mutable i = 1
-                let mutable ok = true
-
-                while ok && i < rule.parentScopes.Count do
-                    let selector = rule.parentScopes.[i]
-
-                    match remaining |> List.skipWhile (fun s -> not (scopeMatches selector s)) with
-                    | [] -> ok <- false
-                    | _ :: outer ->
-                        remaining <- outer
-                        i <- i + 1
-
-                ok
+                ancestorsMatch (rule.parentScopes |> Seq.skip 1 |> List.ofSeq) ancestors
             | _ -> false
 
+    // The first applicable rule to set each property wins.
     let private resolveStyle (theme: Theme) (scopes: List<string>) =
-        let mutable fg = -1
-        let mutable style = FontStyle.NotSet
         let scopesInnerFirst = scopes |> List.ofSeq |> List.rev
 
-        for rule in theme.Match scopes do
-            if ruleApplies rule scopesInnerFirst then
-                if fg = -1 && rule.foreground > 0 then
-                    fg <- rule.foreground
+        let rules =
+            theme.Match scopes
+            |> Seq.filter (fun rule -> ruleApplies rule scopesInnerFirst)
+            |> List.ofSeq
 
-                if style = FontStyle.NotSet && rule.fontStyle <> FontStyle.NotSet then
-                    style <- rule.fontStyle
+        let fg =
+            rules
+            |> List.tryPick (fun rule -> if rule.foreground > 0 then Some(theme.GetColor rule.foreground) else None)
 
-        (if fg > 0 then Some(theme.GetColor fg) else None), style
+        let style =
+            rules
+            |> List.tryPick (fun rule -> if rule.fontStyle <> FontStyle.NotSet then Some rule.fontStyle else None)
+            |> Option.defaultValue FontStyle.NotSet
+
+        fg, style
 
     let private escapeInto (sb: StringBuilder) (s: string) =
         for c in s do

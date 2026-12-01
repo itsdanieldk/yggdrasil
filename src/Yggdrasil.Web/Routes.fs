@@ -26,9 +26,9 @@ module Route =
         | Home -> "/"
         | About -> "/about"
         | NotesIndex -> "/notes"
-        | NoteShow(n, _, _) -> $"/notes/{n.Id}"
+        | NoteShow(n, _, _) -> (FeedEntry.Note n).Path
         | ProjectsIndex -> "/projects"
-        | ProjectShow(p, _, _) -> $"/projects/{p.Id}"
+        | ProjectShow(p, _, _) -> (FeedEntry.Project p).Path
         | FragrancesIndex -> "/fragrances"
         | TagsIndex -> "/tags"
         | TagShow(tag, _, _) -> $"/tags/{Util.slugifyTag tag}"
@@ -104,8 +104,8 @@ module Route =
         |> List.map (fun route ->
             let modified =
                 match route with
-                | NoteShow(n, _, _) -> Some(Feed.lastmod (defaultArg n.UpdatedDate n.Date))
-                | ProjectShow(p, _, _) -> Some(Feed.lastmod (defaultArg p.UpdatedDate p.Date))
+                | NoteShow(n, _, _) -> Some(DateParser.toIsoDate n.LastModified)
+                | ProjectShow(p, _, _) -> Some(DateParser.toIsoDate p.Article.LastModified)
                 | _ -> None
             urlPath route, modified)
 

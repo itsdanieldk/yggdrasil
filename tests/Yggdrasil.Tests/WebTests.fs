@@ -69,8 +69,8 @@ let tests =
                 let html = renderNode (Components.arrowCard (FeedEntry.Project p))
 
                 // Assert
-                Expect.stringContains html $"href=\"/projects/{p.Id}\"" "link"
-                Expect.isFalse (html.Contains p.ReadingTime) "no reading time on projects"
+                Expect.stringContains html $"href=\"/projects/{p.Article.Id}\"" "link"
+                Expect.isFalse (html.Contains p.Article.ReadingTime) "no reading time on projects"
             }
 
             test "fragrance_card renders the name, meta line and responsive image" {
@@ -157,7 +157,7 @@ let tests =
                 let n = { note () with Title = hostile }
 
                 // Act
-                let json = JsonLd.note Fixtures.config n
+                let json = JsonLd.article Fixtures.config (FeedEntry.Note n)
 
                 // Assert
                 Expect.isFalse (json.Contains "</script>") "no literal closing tag survives"
@@ -173,8 +173,12 @@ let tests =
             }
 
             test "a hostile project title cannot escape either" {
+                // Arrange
+                let p = project ()
+                let hostileProject = { p with Article = { p.Article with Title = hostile } }
+
                 // Act
-                let json = JsonLd.project Fixtures.config { project () with Title = hostile }
+                let json = JsonLd.article Fixtures.config (FeedEntry.Project hostileProject)
 
                 // Assert
                 Expect.isFalse (json.Contains "</script>") "no literal closing tag"
@@ -256,7 +260,7 @@ let tests =
                 Expect.stringContains body "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\">" "prologue"
                 Expect.stringContains body "<title>example</title>" "channel title"
                 Expect.equal titles.Length entries.Length "one item per feed entry"
-                Expect.equal (List.head titles) (List.head entries).Title "newest first"
+                Expect.equal (List.head titles) (List.head entries).Article.Title "newest first"
             }
 
             test "rss channel link keeps its trailing slash; item links do not" {
@@ -402,7 +406,8 @@ let tests =
                 for n in content.Notes do
                     Expect.stringContains (Route.render config content (noteRoute n.Id)) n.Title n.Id
                 for p in content.Projects do
-                    Expect.stringContains (Route.render config content (projectRoute p.Id)) p.Title p.Id
+                    let id = p.Article.Id
+                    Expect.stringContains (Route.render config content (projectRoute id)) p.Article.Title id
                 for tag in Content.allTags content do
                     let out = Route.render config content (tagRoute tag)
                     Expect.stringContains out (System.Net.WebUtility.HtmlEncode tag) (Util.slugifyTag tag)
@@ -439,7 +444,9 @@ let tests =
                 for n in content.Notes do
                     Expect.isTrue (hasNoteRoute content n.Id) n.Id
                 for p in content.Projects do
-                    Expect.isTrue (routes |> List.exists (function ProjectShow(x, _, _) -> x.Id = p.Id | _ -> false)) p.Id
+                    let id = p.Article.Id
+                    let isThisProject = function ProjectShow(x, _, _) -> x.Article.Id = id | _ -> false
+                    Expect.isTrue (List.exists isThisProject routes) id
             }
         ]
 
@@ -671,11 +678,10 @@ let tests =
         testList "generate" [
             test "writeSite writes every route plus the 404 page into the output dir" {
                 // Arrange
-                let tmp = Path.Combine(Path.GetTempPath(), "yggdrasil-writesite-" + System.Guid.NewGuid().ToString("N"))
                 let noteId = (List.head content.Notes).Id
-                let projectId = (List.head content.Projects).Id
+                let projectId = (List.head content.Projects).Article.Id
 
-                try
+                withTempDir [] (fun tmp ->
                     // Act
                     let result = Program.writeSite config content tmp
 
@@ -688,17 +694,12 @@ let tests =
                     Expect.isTrue (File.Exists(Path.Combine(tmp, "notes", noteId, "index.html"))) "note page"
                     Expect.isTrue (File.Exists(Path.Combine(tmp, "projects", projectId, "index.html"))) "project page"
                     Expect.isTrue (File.Exists(Path.Combine(tmp, "rss.xml"))) "rss"
-                    Expect.isTrue (File.Exists(Path.Combine(tmp, "404.html"))) "404"
-                finally
-                    if Directory.Exists tmp then Directory.Delete(tmp, true)
+                    Expect.isTrue (File.Exists(Path.Combine(tmp, "404.html"))) "404")
             }
 
             test "a failure in the asset phase is reported, not thrown out of main" {
                 // Arrange
-                let tmp = Path.Combine(Path.GetTempPath(), "yggdrasil-assets-" + System.Guid.NewGuid().ToString("N"))
-                Directory.CreateDirectory tmp |> ignore
-
-                try
+                withTempDir [] (fun tmp ->
                     File.Copy(Path.Combine(projectRoot, "global.json"), Path.Combine(tmp, "global.json"))
                     File.Copy(Path.Combine(projectRoot, "site.yaml"), Path.Combine(tmp, "site.yaml"))
 
@@ -723,26 +724,11 @@ let tests =
 
                     // Assert
                     Expect.equal exitCode 1 "the missing static/ directory fails the build"
-                    Expect.isTrue (Directory.Exists(Path.Combine(tmp, "dist"))) "it got as far as the asset phase"
-                finally
-                    if Directory.Exists tmp then Directory.Delete(tmp, true)
+                    Expect.isTrue (Directory.Exists(Path.Combine(tmp, "dist"))) "it got as far as the asset phase")
             }
         ]
 
         testList "reference verification" [
-
-            let withDist (files: (string * string) list) (f: string -> unit) =
-                let root = Path.Combine(Path.GetTempPath(), $"yggdrasil-verify-{System.Guid.NewGuid():N}")
-
-                try
-                    for relative, contents in files do
-                        let path = Path.Combine(root, relative)
-                        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
-                        File.WriteAllText(path, contents)
-
-                    f root
-                finally
-                    if Directory.Exists root then Directory.Delete(root, true)
 
             let expectProblems label result =
                 match result with
@@ -751,7 +737,7 @@ let tests =
 
             test "output whose every reference resolves passes" {
                 // Arrange
-                withDist
+                withTempDir
                     [ "index.html", """<img src="/a.png"><a href="/notes/one">n</a><a href="/">home</a>"""
                       "a.png", "x"
                       "notes/one/index.html", "<p>one</p>" ]
@@ -767,7 +753,7 @@ let tests =
 
             test "a missing image is reported, naming both the page and the reference" {
                 // Arrange
-                withDist [ "fragrances/index.html", """<img src="/images/fragrances/x/bottle.png">""" ] (fun root ->
+                withTempDir [ "fragrances/index.html", """<img src="/images/fragrances/x/bottle.png">""" ] (fun root ->
                     // Act
                     let problems = Program.verifyReferences root |> expectProblems "missing image"
 
@@ -778,7 +764,7 @@ let tests =
 
             test "a missing srcset candidate is caught, not just the first URL" {
                 // Arrange
-                withDist
+                withTempDir
                     [ "index.html", """<img srcset="/b.png 1x, /b@2x.png 2x">"""
                       "b.png", "x" ]
                     (fun root ->
@@ -792,7 +778,7 @@ let tests =
 
             test "directory-index and extensioned shapes both resolve" {
                 // Arrange
-                withDist
+                withTempDir
                     [ "index.html", """<a href="/notes/one">a</a><a href="/robots.txt">b</a>"""
                       "notes/one/index.html", "x"
                       "robots.txt", "x" ]
@@ -806,7 +792,7 @@ let tests =
 
             test "an extensionless reference does not resolve to a flat .html file" {
                 // Arrange
-                withDist [ "index.html", """<a href="/about">a</a>"""; "about.html", "x" ] (fun root ->
+                withTempDir [ "index.html", """<a href="/about">a</a>"""; "about.html", "x" ] (fun root ->
                     // Act
                     let problems = Program.verifyReferences root |> expectProblems "flat html"
 
@@ -820,7 +806,7 @@ let tests =
                     """<a href="https://example.com">x</a><a href="mailto:a@b.c">y</a><a href="#top">z</a>"""
                     + """<img src="data:image/gif;base64,R0lGOD">"""
 
-                withDist [ "index.html", refs ] (fun root ->
+                withTempDir [ "index.html", refs ] (fun root ->
                     // Act
                     let result = Program.verifyReferences root
 
@@ -830,7 +816,7 @@ let tests =
 
             test "a path Vercel would add at build time is not exempt, since prebuilt deployments never serve it" {
                 // Arrange
-                withDist [ "index.html", """<script src="/_vercel/insights/script.js"></script>""" ] (fun root ->
+                withTempDir [ "index.html", """<script src="/_vercel/insights/script.js"></script>""" ] (fun root ->
                     // Act
                     let problems = Program.verifyReferences root |> expectProblems "Vercel-provided path"
 
@@ -840,9 +826,7 @@ let tests =
 
             test "the committed site's real output resolves end to end" {
                 // Arrange
-                let tmp = Path.Combine(Path.GetTempPath(), $"yggdrasil-verify-real-{System.Guid.NewGuid():N}")
-
-                try
+                withTempDir [] (fun tmp ->
                     Expect.isOk (Program.writeSite config content tmp) "every route renders"
 
                     // Act
@@ -858,9 +842,7 @@ let tests =
                                 not (p.Contains "/assets/" || p.Contains "/og/" || p.Contains "/favicon"
                                      || p.Contains "/avatar" || p.Contains "/images/" || p.Contains "/fonts/"))
 
-                        Expect.isEmpty unexpected "every internal page link resolves"
-                finally
-                    if Directory.Exists tmp then Directory.Delete(tmp, true)
+                        Expect.isEmpty unexpected "every internal page link resolves")
             }
         ]
 

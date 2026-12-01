@@ -7,8 +7,6 @@ open Giraffe.ViewEngine
 
 module Fragrance =
 
-    let private txt = encodedText
-
     let index (config: SiteConfig) (owned: Fragrance list) (wishlist: Fragrance list) =
         let meta = config.Pages.Fragrances
         let body =

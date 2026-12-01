@@ -7,8 +7,6 @@ open Giraffe.ViewEngine
 
 module Project =
 
-    let private txt = encodedText
-
     let index (config: SiteConfig) (projects: Project list) =
         let meta = config.Pages.Projects
 
@@ -28,31 +26,19 @@ module Project =
 
     let show (config: SiteConfig) (project: Project) (prev: Project option) (next: Project option) =
         let links =
-            match project.DemoUrl, project.RepoUrl with
-            | None, None -> []
-            | _ ->
-                [ nav [ _class "animate flex gap-1" ] [
-                      match project.DemoUrl with
-                      | Some d -> Components.siteLink { Components.link with External = true } d [ txt "demo" ]
-                      | None -> ()
-                      match project.DemoUrl, project.RepoUrl with
-                      | Some _, Some _ -> span [] [ txt "/" ]
-                      | _ -> ()
-                      match project.RepoUrl with
-                      | Some r -> Components.siteLink { Components.link with External = true } r [ txt "repository" ]
-                      | None -> ()
+            [ project.DemoUrl |> Option.map (fun url -> "demo", url)
+              project.RepoUrl |> Option.map (fun url -> "repository", url) ]
+            |> List.choose id
+
+        let linkNav =
+            [ if not (List.isEmpty links) then
+                  nav [ _class "animate flex gap-1" ] [
+                      for i, (label, url) in List.indexed links do
+                          if i > 0 then
+                              span [] [ txt "/" ]
+
+                          Components.siteLink { Components.link with External = true } url [ txt label ]
                   ] ]
 
-        let body = ArticleLayout.articlePage (FeedEntry.Project project) (Option.map FeedEntry.Project prev) (Option.map FeedEntry.Project next) "/projects" "Back to projects" links
-
-        let article =
-            { Published = project.Date
-              Modified = defaultArg project.UpdatedDate project.Date
-              Tags = project.Tags }
-
-        { Layouts.page config $"/projects/{project.Id}" project.Title project.Description body with
-            OgType = "article"
-            OgImage = Some(Site.ogImagePath "projects" project.Id)
-            JsonLd = Some(JsonLd.project config project)
-            ActivePath = Some "/projects"
-            Article = Some article }
+        let entry = FeedEntry.Project
+        ArticleLayout.page config (entry project) (Option.map entry prev) (Option.map entry next) linkNav

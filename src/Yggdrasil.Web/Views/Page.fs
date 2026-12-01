@@ -7,8 +7,6 @@ open Giraffe.ViewEngine
 
 module Page =
 
-    let private txt = encodedText
-
     let private heading (page: Page) (extraClass: string) =
         h1 [ _class $"animate font-semibold tracking-tight text-black dark:text-white {extraClass}" ] [
             txt page.Heading

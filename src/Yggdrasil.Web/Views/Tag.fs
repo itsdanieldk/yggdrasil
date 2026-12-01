@@ -7,8 +7,6 @@ open Giraffe.ViewEngine
 
 module Tag =
 
-    let private txt = encodedText
-
     let index (config: SiteConfig) (tags: (string * int) list) =
         let meta = config.Pages.Tags
         let body =
@@ -40,7 +38,7 @@ module Tag =
             else
                 [ section [ _class "animate space-y-4"; Components.stagger index ] [
                       div [ _class "text-sm font-semibold uppercase tracking-wider text-black/40 dark:text-white/40" ] [ txt label ]
-                      ul [ _class "flex flex-col gap-4" ] [ for entry in entries -> li [] [ Components.arrowCard entry ] ]
+                      Components.cardList entries
                   ] ]
 
         let body =

@@ -27,9 +27,9 @@ let tests =
     testList "Content" [
 
         testList "DateParser" [
-            test "optional passes None through" {
+            test "optional passes an absent value through" {
                 // Act
-                let result = DateParser.tryParseOptional "a/index.md" "updatedDate" None
+                let result = DateParser.tryParseOptional "a/index.md" "updatedDate" null
 
                 // Assert
                 Expect.equal result (Ok None) "nil -> Ok None"
@@ -37,7 +37,7 @@ let tests =
 
             test "parses an ISO 8601 string" {
                 // Act
-                let result = DateParser.tryParse "a/index.md" "date" (Some "2023-12-31")
+                let result = DateParser.tryParse "a/index.md" "date" "2023-12-31"
 
                 // Assert
                 Expect.equal result (Ok(DateOnly(2023, 12, 31))) "iso"
@@ -45,17 +45,15 @@ let tests =
 
             test "errors with the path on a malformed date string" {
                 // Act
-                let result = DateParser.tryParse "a/index.md" "date" (Some "2023-13-40")
+                let result = DateParser.tryParse "a/index.md" "date" "2023-13-40"
 
                 // Assert
-                match result with
-                | Error e -> Expect.stringContains e "a/index.md" "carries the path"
-                | Ok _ -> failtest "expected Error for 2023-13-40"
+                Expect.stringContains (errorText result) "a/index.md" "carries the path"
             }
 
             test "rejects non-ISO shapes bare TryParse would accept" {
                 // Act
-                let result = DateParser.tryParse "a/index.md" "date" (Some "01/02/2024")
+                let result = DateParser.tryParse "a/index.md" "date" "01/02/2024"
 
                 // Assert
                 Expect.isError result "MM/dd/yyyy rejected"
@@ -71,17 +69,15 @@ let tests =
 
             test "a required date that is missing is an error" {
                 // Act
-                let result = DateParser.tryParse "a/index.md" "date" None
+                let result = DateParser.tryParse "a/index.md" "date" null
 
                 // Assert
-                match result with
-                | Error e -> Expect.stringContains e "required date is missing" "msg"
-                | Ok _ -> failtest "expected Error for a missing required date"
+                Expect.stringContains (errorText result) "required date is missing" "msg"
             }
 
             test "an optional empty string passes through as None" {
                 // Act
-                let result = DateParser.tryParseOptional "a/index.md" "updatedDate" (Some "")
+                let result = DateParser.tryParseOptional "a/index.md" "updatedDate" ""
 
                 // Assert
                 Expect.equal result (Ok None) "empty -> None"
@@ -89,7 +85,7 @@ let tests =
 
             test "an optional but malformed date is an error" {
                 // Act
-                let result = DateParser.tryParseOptional "a/index.md" "updatedDate" (Some "not-a-date")
+                let result = DateParser.tryParseOptional "a/index.md" "updatedDate" "not-a-date"
 
                 // Assert
                 Expect.isError result "invalid -> Error"
@@ -217,7 +213,7 @@ let tests =
 
                 // Assert
                 Expect.isTrue note.Featured "note featured"
-                Expect.isTrue project.Featured "project featured"
+                Expect.isTrue project.Article.Featured "project featured"
             }
 
             test "a missing title is an error naming the field" {
@@ -471,7 +467,7 @@ let tests =
                 // Act
                 let collections =
                     [ content.Notes |> List.map (fun n -> n.Draft, (n.Featured, n.Date))
-                      content.Projects |> List.map (fun p -> p.Draft, (p.Featured, p.Date)) ]
+                      content.Projects |> List.map (fun p -> p.Article.Draft, (p.Article.Featured, p.Article.Date)) ]
 
                 // Assert
                 for entries in collections do
@@ -544,7 +540,7 @@ let tests =
 
             test "feed entries interleave notes and projects newest first" {
                 // Act
-                let dates = Content.feedEntries content |> List.map (fun e -> e.Date)
+                let dates = Content.feedEntries content |> List.map (fun e -> e.Article.Date)
 
                 // Assert
                 Expect.equal dates (List.sortDescending dates) "newest first"
@@ -689,10 +685,10 @@ let tests =
 
             test "any Error aggregates every error, in order" {
                 // Act
-                let result = collectResults [ Ok 1; Error "e1"; Ok 2; Error "e2" ]
+                let result = collectResults [ Ok 1; Error [ "e1"; "e2" ]; Ok 2; Error [ "e3" ] ]
 
                 // Assert
-                Expect.equal result (Error [ "e1"; "e2" ]) "aggregated"
+                Expect.equal result (Error [ "e1"; "e2"; "e3" ]) "aggregated"
             }
         ]
 
@@ -734,7 +730,7 @@ let tests =
 
                 // Assert
                 Expect.equal
-                    (loaded.Projects |> List.map (fun p -> p.Id))
+                    (loaded.Projects |> List.map (fun p -> p.Article.Id))
                     [ "older-featured"; "newest"; "middle" ]
                     "the featured project leads; the rest run newest first"
             }
@@ -1271,19 +1267,16 @@ let tests =
         testList "image rewriting" [
 
             let renderInTemp (collection: string) (slug: string) (png: (string * string) option) (body: string) =
-                let root = Path.Combine(Path.GetTempPath(), $"yggdrasil-img-{Guid.NewGuid():N}")
-                let dir = Path.Combine(root, collection, slug)
-                Directory.CreateDirectory dir |> ignore
+                withTempDir [] (fun root ->
+                    let dir = Path.Combine(root, collection, slug)
+                    Directory.CreateDirectory dir |> ignore
 
-                try
                     match png with
                     | Some(name, source) -> File.Copy(source, Path.Combine(dir, name))
                     | None -> ()
 
                     let renderer = Markdown.Renderer highlighter
-                    renderer.Render(Path.Combine(dir, "index.md"), body)
-                finally
-                    Directory.Delete(root, true)
+                    renderer.Render(Path.Combine(dir, "index.md"), body))
 
             let smallPng = Path.Combine(projectRoot, "static", "favicon", "favicon-16x16.png")
 

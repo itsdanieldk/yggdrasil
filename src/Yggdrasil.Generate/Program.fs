@@ -5,7 +5,6 @@ open Yggdrasil.Content
 
 open System
 open System.IO
-open System.Collections.Concurrent
 open System.Text.RegularExpressions
 
 let rec private copyDir (src: string) (dst: string) =
@@ -28,26 +27,23 @@ let writeSite (config: SiteConfig) (content: SiteContent) (distDir: string) =
     let routes = Route.all content
     printfn "Rendering %d routes ..." routes.Length
 
-    let failures = ConcurrentBag<string * exn>()
+    let write route =
+        let outPath = Path.Combine(distDir, Route.outputPath route)
+        Directory.CreateDirectory(Path.GetDirectoryName outPath) |> ignore
+        File.WriteAllText(outPath, Route.render config content route)
 
     routes
     |> List.toArray
-    |> Array.Parallel.iter (fun route ->
+    |> Array.Parallel.choose (fun route ->
         try
-            let outPath = Path.Combine(distDir, Route.outputPath route)
-            Directory.CreateDirectory(Path.GetDirectoryName outPath) |> ignore
-            File.WriteAllText(outPath, Route.render config content route)
+            write route
+            None
         with ex ->
-            failures.Add(Route.outputPath route, ex))
-
-    if failures.IsEmpty then
-        Ok()
-    else
-        failures
-        |> Seq.sortBy fst
-        |> Seq.map (fun (path, ex) -> $"{path}: {ex.Message}")
-        |> List.ofSeq
-        |> Error
+            Some(Route.outputPath route, ex))
+    |> Array.sortBy fst
+    |> Array.map (fun (path, ex) -> $"{path}: {ex.Message}")
+    |> List.ofArray
+    |> Result.ofErrors
 
 let private referenceRegex =
     Regex "\\b(?:href|src)=\"([^\"]+)\"|\\bsrcset=\"([^\"]+)\""
@@ -71,27 +67,22 @@ let verifyReferences (distDir: string) =
         || [ "http://"; "https://"; "mailto:"; "data:" ]
            |> List.exists (fun scheme -> reference.StartsWith(scheme, StringComparison.Ordinal))
 
-    let problems = ResizeArray<string>()
+    [ for page in Directory.EnumerateFiles(distDir, "*.html", SearchOption.AllDirectories) do
+          for m in referenceRegex.Matches(File.ReadAllText page) do
+              let references =
+                  if m.Groups.[1].Success then
+                      [ m.Groups.[1].Value ]
+                  else
+                      m.Groups.[2].Value.Split ','
+                      |> Array.choose (fun candidate -> candidate.Trim().Split ' ' |> Array.tryHead)
+                      |> List.ofArray
 
-    for page in Directory.EnumerateFiles(distDir, "*.html", SearchOption.AllDirectories) do
-        for m in referenceRegex.Matches(File.ReadAllText page) do
-            let references =
-                if m.Groups.[1].Success then
-                    [ m.Groups.[1].Value ]
-                else
-                    m.Groups.[2].Value.Split ','
-                    |> Array.choose (fun candidate -> candidate.Trim().Split ' ' |> Array.tryHead)
-                    |> List.ofArray
-
-            for reference in references do
-                if not (isExternal reference) && not (resolves reference) then
-                    let where = Path.GetRelativePath(distDir, page)
-                    problems.Add $"{where}: references \"{reference}\", which is not in the output"
-
-    if problems.Count = 0 then
-        Ok()
-    else
-        problems |> Seq.distinct |> List.ofSeq |> Error
+              for reference in references do
+                  if not (isExternal reference) && not (resolves reference) then
+                      let where = Path.GetRelativePath(distDir, page)
+                      $"{where}: references \"{reference}\", which is not in the output" ]
+    |> List.distinct
+    |> Result.ofErrors
 
 // Tags a stage's errors with the name main reports them under.
 let private stage (label: string) =
@@ -99,9 +90,9 @@ let private stage (label: string) =
 
 let private run argv =
     result {
-        let! projectRoot = Config.resolveProjectRoot argv |> Result.mapError List.singleton |> stage "Configuration"
+        let! projectRoot = Config.resolveProjectRoot argv |> stage "Configuration"
         let! siteConfig = Site.load (Path.Combine(projectRoot, "site.yaml")) |> stage "Site config"
-        let! generator = Config.resolve siteConfig.BaseUrl |> Result.mapError List.singleton |> stage "Configuration"
+        let! generator = Config.resolve siteConfig.BaseUrl |> stage "Configuration"
 
         let contentRoot = Path.Combine(projectRoot, "content")
         let staticRoot = Path.Combine(projectRoot, "static")

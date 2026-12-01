@@ -25,16 +25,17 @@ module Prelude =
 
     let result = ResultBuilder()
 
-    let collectResults (results: Result<'a, 'e> list) =
-        let oks, errors =
-            results
-            |> List.fold
-                (fun (oks, errors) r ->
-                    match r with
-                    | Ok v -> v :: oks, errors
-                    | Error e -> oks, e :: errors)
-                ([], [])
+    // Every value if all succeed, otherwise every error from every failure, in order: one bad entry must not
+    // hide the next one's problems.
+    let collectResults (results: Result<'a, 'e list> list) =
+        match results |> List.choose (function Error e -> Some e | Ok _ -> None) with
+        | [] -> Ok(results |> List.choose Result.toOption)
+        | errors -> Error(List.concat errors)
 
-        match errors with
-        | [] -> Ok(List.rev oks)
-        | _ -> Error(List.rev errors)
+    module Result =
+
+        // Turns a list of independent checks' findings into a Result, so it can join a `result { and! }`.
+        let ofErrors (errors: 'e list) =
+            match errors with
+            | [] -> Ok()
+            | _ -> Error errors

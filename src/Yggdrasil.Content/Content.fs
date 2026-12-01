@@ -25,7 +25,7 @@ module Content =
 
     let tagCounts (notes: Note list) (projects: Project list) =
         let noteTags = notes |> List.collect (fun n -> n.Tags)
-        let projectTags = projects |> List.collect (fun p -> p.Tags)
+        let projectTags = projects |> List.collect (fun p -> p.Article.Tags)
 
         noteTags @ projectTags
         |> List.countBy id
@@ -49,26 +49,25 @@ module Content =
               elif List.length group > 1 then
                   $"tags {names} all slugify to \"{slug}\" — rename one so each tag has its own page" ])
 
+    let private hasTag (tag: string) (article: Article) =
+        List.contains tag article.Tags
+
     let notesWithTag (tag: string) (content: SiteContent) =
-        content.Notes
-        |> List.filter (fun e -> List.contains tag e.Tags)
+        content.Notes |> List.filter (hasTag tag)
 
     let projectsWithTag (tag: string) (content: SiteContent) =
-        content.Projects
-        |> List.filter (fun e -> List.contains tag e.Tags)
+        content.Projects |> List.filter (fun p -> hasTag tag p.Article)
 
+    // Lists are newest first, so the previous item is the next one along.
     let withNeighbours (items: 'a list) =
         let arr = List.toArray items
 
         arr
-        |> Array.mapi (fun i item ->
-            let prev = if i + 1 < arr.Length then Some arr.[i + 1] else None
-            let next = if i > 0 then Some arr.[i - 1] else None
-            item, prev, next)
+        |> Array.mapi (fun i item -> item, Array.tryItem (i + 1) arr, Array.tryItem (i - 1) arr)
         |> List.ofArray
 
     let feedEntries content =
         (content.Notes |> List.map FeedEntry.Note)
         @
         (content.Projects |> List.map FeedEntry.Project)
-        |> List.sortByDescending (fun e -> e.Date)
+        |> List.sortByDescending (fun e -> e.Article.Date)

@@ -62,7 +62,7 @@ module Layouts =
         }
       }
 
-      window.__theme = { toggle: toggleTheme };
+      window.__theme = { toggle: toggleTheme, read: readStoredTheme };
 
       const stored = readStoredTheme();
       if (stored === "light" || stored === "dark") {
@@ -125,8 +125,7 @@ module Layouts =
             meta [ _property "og:image:height"; _content "630" ]
             meta [ _property "og:image:alt"; _content title' ]
 
-            for node in articleMeta do
-                node
+            yield! articleMeta
 
             meta [ _name "twitter:card"; _content "summary_large_image" ]
             meta [ _name "twitter:url"; _content canonical ]

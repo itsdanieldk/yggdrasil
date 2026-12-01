@@ -123,11 +123,6 @@ module SiteContent =
     let private loadFragrance (path: string) =
         Fragrance.decode path (Path.GetFileNameWithoutExtension path) (File.ReadAllText path)
 
-    let private errorsOf =
-        function
-        | Ok _ -> []
-        | Error(errors: string list list) -> List.concat errors
-
     let build (renderer: Markdown.Renderer) (paths: ContentPaths) =
         let root = paths.ContentRoot
         let load loader files = files |> List.map (Result.bind loader) |> collectResults
@@ -141,7 +136,10 @@ module SiteContent =
             notes |> Result.map (Util.published (fun (n: Note) -> n.Draft) (fun n -> n.Featured, n.Date))
 
         let publishedProjects =
-            projects |> Result.map (Util.published (fun (p: Project) -> p.Draft) (fun p -> p.Featured, p.Date))
+            projects
+            |> Result.map (
+                Util.published (fun (p: Project) -> p.Article.Draft) (fun p -> p.Article.Featured, p.Article.Date)
+            )
 
         // Checked against the files on disk rather than the parsed pages, so a missing page is reported
         // even when another file fails to load.
@@ -161,19 +159,23 @@ module SiteContent =
             | Ok notes, Ok projects -> Content.tagCounts notes projects |> List.map fst |> Content.tagSlugErrors
             | _ -> []
 
-        match publishedNotes, publishedProjects, fragrances, pages, layoutErrors root @ missingPages @ tagErrors with
-        | Ok notes, Ok projects, Ok fragrances, Ok pages, [] ->
+        result {
+            let! notes = publishedNotes
+            and! projects = publishedProjects
+            and! fragrances = fragrances
+            and! pages = pages
+            and! () = Result.ofErrors (layoutErrors root @ missingPages @ tagErrors)
+
             // Both are present: missingPages is empty, and every page file parsed.
             let page id = pages |> List.find (fun (p: Page) -> p.Id = id)
 
-            Ok
+            return
                 { Notes = notes
                   Projects = projects
                   Fragrances = fragrances |> List.filter (fun f -> not f.Draft)
                   Home = page "home"
                   About = page "about" }
-        | notes, projects, fragrances, pages, validationErrors ->
-            Error(errorsOf notes @ errorsOf projects @ errorsOf fragrances @ errorsOf pages @ validationErrors)
+        }
 
     let load (paths: ContentPaths) =
         build (Markdown.Renderer(Highlight.create paths.GrammarRoot)) paths

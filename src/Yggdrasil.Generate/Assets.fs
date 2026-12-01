@@ -217,19 +217,21 @@ let private ensureEsbuild (binDir: string) (pkg: string) (integrity: string) =
             use fs = File.OpenRead tgz
             use gz = new GZipStream(fs, CompressionMode.Decompress)
             use tar = new TarReader(gz)
-            let mutable found = false
-            let mutable entry = tar.GetNextEntry()
 
-            while not (isNull entry) do
-                if entry.Name.EndsWith("bin/esbuild", System.StringComparison.Ordinal)
-                   || entry.Name.EndsWith("esbuild.exe", System.StringComparison.Ordinal) then
+            let isBinary (entry: TarEntry) =
+                entry.Name.EndsWith("bin/esbuild", System.StringComparison.Ordinal)
+                || entry.Name.EndsWith("esbuild.exe", System.StringComparison.Ordinal)
+
+            // An entry's data is only readable until the next entry is read, so it is extracted on the spot.
+            let rec extract () =
+                match tar.GetNextEntry() with
+                | null -> false
+                | entry when isBinary entry ->
                     entry.ExtractToFile(tmp, true)
-                    found <- true
-                    entry <- null
-                else
-                    entry <- tar.GetNextEntry()
+                    true
+                | _ -> extract ()
 
-            found
+            extract ()
 
         File.Delete tgz
 

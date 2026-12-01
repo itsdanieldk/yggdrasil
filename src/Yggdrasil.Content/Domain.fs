@@ -10,7 +10,8 @@ type Page =
       Emoji: string option
       Body: string }
 
-type Note =
+// What notes and projects have in common: everything a dated, tagged piece of writing needs.
+type Article =
     { Id: string
       Title: string
       Description: string
@@ -22,17 +23,12 @@ type Note =
       Draft: bool
       Featured: bool }
 
+    member this.LastModified = defaultArg this.UpdatedDate this.Date
+
+type Note = Article
+
 type Project =
-    { Id: string
-      Title: string
-      Description: string
-      Date: DateOnly
-      UpdatedDate: DateOnly option
-      Body: string
-      ReadingTime: string
-      Tags: string list
-      Draft: bool
-      Featured: bool
+    { Article: Article
       DemoUrl: string option
       RepoUrl: string option }
 
@@ -41,35 +37,18 @@ type FeedEntry =
     | Note of Note
     | Project of Project
 
-    member this.Title =
+    member this.Article =
         match this with
-        | Note n -> n.Title
-        | Project p -> p.Title
+        | Note n -> n
+        | Project p -> p.Article
 
-    member this.Description =
+    // The URL segment and OG-card folder the entry lives under.
+    member this.Collection =
         match this with
-        | Note n -> n.Description
-        | Project p -> p.Description
+        | Note _ -> "notes"
+        | Project _ -> "projects"
 
-    member this.Date =
-        match this with
-        | Note n -> n.Date
-        | Project p -> p.Date
-
-    member this.UpdatedDate =
-        match this with
-        | Note n -> n.UpdatedDate
-        | Project p -> p.UpdatedDate
-
-    member this.Body =
-        match this with
-        | Note n -> n.Body
-        | Project p -> p.Body
-
-    member this.ReadingTime =
-        match this with
-        | Note n -> n.ReadingTime
-        | Project p -> p.ReadingTime
+    member this.Path = $"/{this.Collection}/{this.Article.Id}"
 
 type Fragrance =
     { Id: string

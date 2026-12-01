@@ -95,102 +95,86 @@ module Site =
             .IgnoreUnmatchedProperties()
             .Build()
 
-    let private req (errors: ResizeArray<string>) (field: string) (value: string) =
-        if String.IsNullOrWhiteSpace value then
-            errors.Add $"site.yaml: {field}: required field is missing"
-            ""
+    // Errors name site.yaml whatever the path, so they read the same for every checkout.
+    let private file = "site.yaml"
+
+    // A missing section is one error, rather than one per field inside it.
+    let private section (name: string) (value: 'T) (decode: 'T -> Result<'a, string list>) =
+        if isNull (box value) then
+            Error [ $"{file}: {name}: required section is missing" ]
         else
-            value.Trim()
+            decode value
 
-    let private reqUrl (errors: ResizeArray<string>) (field: string) (value: string) =
-        let trimmed = req errors field value
-
-        if trimmed <> "" && not (Util.isSafeUrl trimmed) then
-            errors.Add $"site.yaml: {field}: \"{trimmed}\" is not an http(s), mailto or site-relative URL"
-
-        trimmed
+    let private pageMeta (key: string) (value: PageMetaDto) =
+        if isNull (box value) then
+            Error [ $"{file}: pages.{key}: required page metadata is missing" ]
+        else
+            result {
+                let! title = Util.required file $"pages.{key}.title" value.Title
+                and! description = Util.required file $"pages.{key}.description" value.Description
+                return { PageMeta.Title = title; Description = description }
+            }
 
     let private parse (dto: SiteDto) =
-        let errors = ResizeArray<string>()
-        let name = req errors "name" dto.Name
-        let author = req errors "author" dto.Author
-        let tagline = req errors "tagline" dto.Tagline
-        let email = req errors "email" dto.Email
-        let url = reqUrl errors "url" dto.Url
-
-        let avatar: Avatar =
-            if obj.ReferenceEquals(dto.Avatar, null) then
-                errors.Add "site.yaml: avatar: required section is missing"
-                { Path = ""; Alt = "" }
-            else
-                { Path = reqUrl errors "avatar.path" dto.Avatar.Path
-                  Alt = req errors "avatar.alt" dto.Avatar.Alt }
-
-        let optional (value: string) =
-            if String.IsNullOrWhiteSpace value then None else Some(value.Trim())
-
         let person: Person =
-            if obj.ReferenceEquals(dto.Person, null) then
+            if isNull (box dto.Person) then
                 { WorksFor = None; AlumniOf = None; KnowsAbout = [] }
             else
-                { WorksFor = optional dto.Person.WorksFor
-                  AlumniOf = optional dto.Person.AlumniOf
+                { WorksFor = Util.optional dto.Person.WorksFor
+                  AlumniOf = Util.optional dto.Person.AlumniOf
                   KnowsAbout =
-                    if isNull dto.Person.KnowsAbout then
-                        []
-                    else
-                        dto.Person.KnowsAbout |> Array.toList |> List.filter (String.IsNullOrWhiteSpace >> not) }
+                    Util.listOrEmpty dto.Person.KnowsAbout |> List.filter (String.IsNullOrWhiteSpace >> not) }
 
-        let nav: NavItem list =
-            if isNull dto.Nav then
-                []
-            else
-                dto.Nav
-                |> Array.toList
-                |> List.mapi (fun i n ->
-                    { Label = req errors $"nav[{i}].label" n.Label
-                      Href = reqUrl errors $"nav[{i}].href" n.Href })
+        result {
+            let! name = Util.required file "name" dto.Name
+            and! author = Util.required file "author" dto.Author
+            and! tagline = Util.required file "tagline" dto.Tagline
+            and! email = Util.required file "email" dto.Email
+            and! url = Util.requiredUrl file "url" dto.Url
+            and! avatar =
+                section "avatar" dto.Avatar (fun avatar ->
+                    result {
+                        let! path = Util.requiredUrl file "avatar.path" avatar.Path
+                        and! alt = Util.required file "avatar.alt" avatar.Alt
+                        return { Avatar.Path = path; Alt = alt }
+                    })
+            and! nav =
+                Util.listOrEmpty dto.Nav
+                |> List.mapi (fun i item ->
+                    result {
+                        let! label = Util.required file $"nav[{i}].label" item.Label
+                        and! href = Util.requiredUrl file $"nav[{i}].href" item.Href
+                        return { NavItem.Label = label; Href = href }
+                    })
+                |> collectResults
+            and! socials =
+                Util.listOrEmpty dto.Socials
+                |> List.mapi (fun i social ->
+                    result {
+                        let! name = Util.required file $"socials[{i}].name" social.Name
+                        and! href = Util.requiredUrl file $"socials[{i}].href" social.Href
+                        return { Social.Name = name; Href = href }
+                    })
+                |> collectResults
+            and! notesOnHome, projectsOnHome =
+                section "homepage" dto.Homepage (fun homepage ->
+                    Ok(homepage.Notes.GetValueOrDefault 3, homepage.Projects.GetValueOrDefault 3))
+            and! pages =
+                section "pages" dto.Pages (fun pages ->
+                    result {
+                        let! notes = pageMeta "notes" pages.Notes
+                        and! projects = pageMeta "projects" pages.Projects
+                        and! fragrances = pageMeta "fragrances" pages.Fragrances
+                        and! tags = pageMeta "tags" pages.Tags
 
-        let socials: Social list =
-            if isNull dto.Socials then
-                []
-            else
-                dto.Socials
-                |> Array.toList
-                |> List.mapi (fun i s ->
-                    { Name = req errors $"socials[{i}].name" s.Name
-                      Href = reqUrl errors $"socials[{i}].href" s.Href })
+                        return
+                            { IndexPages.Notes = notes
+                              Projects = projects
+                              Fragrances = fragrances
+                              Tags = tags }
+                    })
 
-        let notesOnHome, projectsOnHome =
-            if obj.ReferenceEquals(dto.Homepage, null) then
-                errors.Add "site.yaml: homepage: required section is missing"
-                0, 0
-            else
-                dto.Homepage.Notes.GetValueOrDefault 3, dto.Homepage.Projects.GetValueOrDefault 3
-
-        let pages: IndexPages =
-            let meta (key: string) (value: PageMetaDto) : PageMeta =
-                if obj.ReferenceEquals(value, null) then
-                    errors.Add $"site.yaml: pages.{key}: required page metadata is missing"
-                    { Title = ""; Description = "" }
-                else
-                    { Title = req errors $"pages.{key}.title" value.Title
-                      Description = req errors $"pages.{key}.description" value.Description }
-
-            if obj.ReferenceEquals(dto.Pages, null) then
-                errors.Add "site.yaml: pages: required section is missing"
-                let blank = { PageMeta.Title = ""; Description = "" }
-                { Notes = blank; Projects = blank; Fragrances = blank; Tags = blank }
-            else
-                { Notes = meta "notes" dto.Pages.Notes
-                  Projects = meta "projects" dto.Pages.Projects
-                  Fragrances = meta "fragrances" dto.Pages.Fragrances
-                  Tags = meta "tags" dto.Pages.Tags }
-
-        if errors.Count > 0 then
-            Error(List.ofSeq errors)
-        else
-            Ok
+            return
                 { BaseUrl = url.TrimEnd '/' + "/"
                   Name = name
                   Author = author
@@ -202,9 +186,9 @@ module Site =
                   Socials = socials
                   NotesOnHomepage = notesOnHome
                   ProjectsOnHomepage = projectsOnHome
-                  OgDefaultTags =
-                    if isNull dto.OgDefaultTags then [] else List.ofArray dto.OgDefaultTags
+                  OgDefaultTags = Util.listOrEmpty dto.OgDefaultTags
                   Pages = pages }
+        }
 
     let load (path: string) =
         if not (File.Exists path) then

@@ -7,8 +7,6 @@ open Giraffe.ViewEngine
 
 module Note =
 
-    let private txt = encodedText
-
     let index (config: SiteConfig) (byYear: (int * Note list) list) =
         let meta = config.Pages.Notes
         let body =
@@ -20,11 +18,7 @@ module Note =
                         for i, (year, notes) in List.indexed byYear do
                             section [ _class "animate space-y-4"; Components.stagger (i + 2) ] [
                                 div [ _class "text-sm font-semibold uppercase tracking-wider text-black/40 dark:text-white/40" ] [ txt (string year) ]
-                                div [] [
-                                    ul [ _class "flex flex-col gap-4" ] [
-                                        for note in notes -> li [] [ Components.arrowCard (FeedEntry.Note note) ]
-                                    ]
-                                ]
+                                div [] [ Components.cardList (notes |> List.map FeedEntry.Note) ]
                             ]
                     ]
                 ]
@@ -34,16 +28,5 @@ module Note =
             ActivePath = Some "/notes" }
 
     let show (config: SiteConfig) (note: Note) (prev: Note option) (next: Note option) =
-        let body = ArticleLayout.articlePage (FeedEntry.Note note) (Option.map FeedEntry.Note prev) (Option.map FeedEntry.Note next) "/notes" "Back to notes" []
-
-        let article =
-            { Published = note.Date
-              Modified = defaultArg note.UpdatedDate note.Date
-              Tags = note.Tags }
-
-        { Layouts.page config $"/notes/{note.Id}" note.Title note.Description body with
-            OgType = "article"
-            OgImage = Some(Site.ogImagePath "notes" note.Id)
-            JsonLd = Some(JsonLd.note config note)
-            ActivePath = Some "/notes"
-            Article = Some article }
+        let entry = FeedEntry.Note
+        ArticleLayout.page config (entry note) (Option.map entry prev) (Option.map entry next) []

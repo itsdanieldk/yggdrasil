@@ -2,9 +2,9 @@
 
   <ItemGroup>
     <Compile Include="Components.fs" />
-    <Compile Include="ArticleLayout.fs" />
     <Compile Include="JsonLd.fs" />
     <Compile Include="Layouts.fs" />
+    <Compile Include="ArticleLayout.fs" />
     <Compile Include="Feed.fs" />
     <Compile Include="Views/Page.fs" />
     <Compile Include="Views/Note.fs" />

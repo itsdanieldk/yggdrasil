@@ -49,20 +49,14 @@ module Parser =
 
     let projectKeys = Set.union noteKeys (set [ "demoURL"; "repoURL" ])
 
-    let private requiredDate path field (value: string) =
-        DateParser.tryParse path field (Option.ofObj value) |> Result.mapError List.singleton
-
-    let private optionalDate path field (value: string) =
-        DateParser.tryParseOptional path field (Option.ofObj value) |> Result.mapError List.singleton
-
     // The rendered body arrives as a Result so that image and code-fence errors are reported together
     // with any frontmatter errors in the same file.
     let decodeNote path id (dto: FrontmatterDto) rawBody (renderedBody: Result<string, string list>) =
         result {
             let! title = Util.required path "title" dto.Title
             and! description = Util.required path "description" dto.Description
-            and! date = requiredDate path "date" dto.Date
-            and! updatedDate = optionalDate path "updatedDate" dto.UpdatedDate
+            and! date = DateParser.tryParse path "date" dto.Date
+            and! updatedDate = DateParser.tryParseOptional path "updatedDate" dto.UpdatedDate
             and! body = renderedBody
 
             return
@@ -73,7 +67,7 @@ module Parser =
                   UpdatedDate = updatedDate
                   Body = body
                   ReadingTime = Util.readingTime rawBody
-                  Tags = if isNull dto.Tags then [] else List.ofArray dto.Tags
+                  Tags = Util.listOrEmpty dto.Tags
                   Draft = dto.Draft.GetValueOrDefault false
                   Featured = dto.Featured.GetValueOrDefault false }
         }
@@ -93,29 +87,14 @@ module Parser =
                   Body = body }
         }
 
-    let private optionalUrl path field (value: string) =
-        match Util.optional value with
-        | None -> Ok None
-        | Some url when Util.isSafeUrl url -> Ok(Some url)
-        | Some url -> Error [ $"{path}: {field}: \"{url}\" is not an http(s), mailto or site-relative URL" ]
-
     let decodeProject path id (dto: FrontmatterDto) rawBody (renderedBody: Result<string, string list>) =
         result {
             let! note = decodeNote path id dto rawBody renderedBody
-            and! demoUrl = optionalUrl path "demoURL" dto.DemoUrl
-            and! repoUrl = optionalUrl path "repoURL" dto.RepoUrl
+            and! demoUrl = Util.optionalUrl path "demoURL" dto.DemoUrl
+            and! repoUrl = Util.optionalUrl path "repoURL" dto.RepoUrl
 
             return
-                { Id = note.Id
-                  Title = note.Title
-                  Description = note.Description
-                  Date = note.Date
-                  UpdatedDate = note.UpdatedDate
-                  Body = note.Body
-                  ReadingTime = note.ReadingTime
-                  Tags = note.Tags
-                  Draft = note.Draft
-                  Featured = note.Featured
+                { Article = note
                   DemoUrl = demoUrl
                   RepoUrl = repoUrl }
         }

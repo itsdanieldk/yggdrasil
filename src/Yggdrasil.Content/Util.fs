@@ -70,6 +70,24 @@ module Util =
     let optional (value: string) =
         if String.IsNullOrWhiteSpace value then None else Some(value.Trim())
 
+    let safeUrl (path: string) (field: string) (url: string) =
+        if isSafeUrl url then
+            Ok url
+        else
+            Error [ $"{path}: {field}: \"{url}\" is not an http(s), mailto or site-relative URL" ]
+
+    let requiredUrl (path: string) (field: string) (value: string) =
+        required path field value |> Result.bind (safeUrl path field)
+
+    let optionalUrl (path: string) (field: string) (value: string) =
+        match optional value with
+        | None -> Ok None
+        | Some url -> safeUrl path field url |> Result.map Some
+
+    // YamlDotNet leaves an absent sequence null.
+    let listOrEmpty (items: 'a array) =
+        if isNull items then [] else List.ofArray items
+
     let published (isDraft: 'a -> bool) (getDate: 'a -> 'k) (entries: 'a list) =
         entries
         |> List.filter (isDraft >> not)

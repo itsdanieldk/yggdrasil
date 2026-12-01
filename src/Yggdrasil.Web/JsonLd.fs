@@ -3,6 +3,7 @@ namespace Yggdrasil.Web
 open Yggdrasil.Content
 
 open System.Text.Json.Nodes
+open System.Collections.Generic
 
 module Json =
 
@@ -13,10 +14,7 @@ module Json =
         JsonValue.Create v :> JsonNode
 
     let node (pairs: (string * JsonNode) list) =
-        let o = JsonObject()
-        for k, v in pairs do
-            o.[k] <- v
-        o :> JsonNode
+        JsonObject(pairs |> List.map KeyValuePair.Create) :> JsonNode
 
     let arr (items: JsonNode list) =
         JsonArray(List.toArray items) :> JsonNode
@@ -26,10 +24,7 @@ module Json =
 
 module JsonLd =
 
-    let private s = Json.s
-    let private i = Json.i
-    let private node = Json.node
-    let private arr = Json.arr
+    open Json
 
     // A function, not a value: a JsonNode can belong to only one parent, so reusing one instance
     // across documents would throw.
@@ -117,48 +112,39 @@ module JsonLd =
     let private keywords (tags: string list) =
         if List.isEmpty tags then [] else [ "keywords", s (String.concat ", " tags) ]
 
-    let note (config: SiteConfig) (entry: Note) =
-        let blogPosting =
-            node (
-                [ "@type", s "BlogPosting"
-                  "headline", s entry.Title
-                  "description", s entry.Description
-                  "image", cardImage config "notes" entry.Id
-                  "datePublished", s (DateParser.toIsoDatetime entry.Date)
-                  "dateModified", s (DateParser.toIsoDatetime (defaultArg entry.UpdatedDate entry.Date))
-                  "author", authorNode config
-                  "publisher", publisher config
-                  "inLanguage", s "en-US"
-                  "mainEntityOfPage",
-                  node [ "@type", s "WebPage"; "@id", s (Site.absoluteUrl config $"/notes/{entry.Id}") ] ]
-                @ keywords entry.Tags
-            )
-
-        let crumbs =
-            breadcrumb config [ "Home", "/"; "Notes", "/notes"; entry.Title, $"/notes/{entry.Id}" ]
-
-        toJsonGraph [ blogPosting; crumbs ]
-
-    let project (config: SiteConfig) (entry: Project) =
+    // A note is a blog post and a project a creative work. Each keeps its own keys in the order it always had,
+    // so the shared ones sit between them.
+    let article (config: SiteConfig) (entry: FeedEntry) =
+        let a = entry.Article
         let urlPair key = Option.map (fun u -> key, s u) >> Option.toList
 
-        let creativeWork =
+        let schemaType, nameKey, section =
+            match entry with
+            | FeedEntry.Note _ -> "BlogPosting", "headline", "Notes"
+            | FeedEntry.Project _ -> "CreativeWork", "name", "Projects"
+
+        let ownKeys =
+            match entry with
+            | FeedEntry.Note _ ->
+                ("mainEntityOfPage", node [ "@type", s "WebPage"; "@id", s (Site.absoluteUrl config entry.Path) ])
+                :: keywords a.Tags
+            | FeedEntry.Project p -> keywords a.Tags @ urlPair "url" p.DemoUrl @ urlPair "codeRepository" p.RepoUrl
+
+        let main =
             node (
-                [ "@type", s "CreativeWork"
-                  "name", s entry.Title
-                  "description", s entry.Description
-                  "image", cardImage config "projects" entry.Id
-                  "datePublished", s (DateParser.toIsoDatetime entry.Date)
-                  "dateModified", s (DateParser.toIsoDatetime (defaultArg entry.UpdatedDate entry.Date))
+                [ "@type", s schemaType
+                  nameKey, s a.Title
+                  "description", s a.Description
+                  "image", cardImage config entry.Collection a.Id
+                  "datePublished", s (DateParser.toIsoDatetime a.Date)
+                  "dateModified", s (DateParser.toIsoDatetime a.LastModified)
                   "author", authorNode config
                   "publisher", publisher config
                   "inLanguage", s "en-US" ]
-                @ keywords entry.Tags
-                @ urlPair "url" entry.DemoUrl
-                @ urlPair "codeRepository" entry.RepoUrl
+                @ ownKeys
             )
 
         let crumbs =
-            breadcrumb config [ "Home", "/"; "Projects", "/projects"; entry.Title, $"/projects/{entry.Id}" ]
+            breadcrumb config [ "Home", "/"; section, $"/{entry.Collection}"; a.Title, entry.Path ]
 
-        toJsonGraph [ creativeWork; crumbs ]
+        toJsonGraph [ main; crumbs ]

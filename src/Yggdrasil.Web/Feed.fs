@@ -12,15 +12,12 @@ module Feed =
         c = '\t' || c = '\n' || c = '\r' || c >= ' '
 
     let private escape (text: string) =
-        text
-        |> String.filter isXmlLegal
-        |> fun t ->
-            t
-                .Replace("&", "&amp;")
-                .Replace("<", "&lt;")
-                .Replace(">", "&gt;")
-                .Replace("\"", "&quot;")
-                .Replace("'", "&#39;")
+        (String.filter isXmlLegal text)
+            .Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;")
+            .Replace("\"", "&quot;")
+            .Replace("'", "&#39;")
 
     let private rfc822 (date: DateOnly) =
         date.ToString("ddd, dd MMM yyyy '00:00:00 GMT'", CultureInfo.InvariantCulture)
@@ -29,14 +26,15 @@ module Feed =
         let items =
             Content.feedEntries content
             |> List.map (fun entry ->
-                let url = Site.absoluteUrl config (Components.entryPath entry)
+                let article = entry.Article
+                let url = Site.absoluteUrl config entry.Path
 
                 "<item>"
-                + $"<title>{escape entry.Title}</title>"
+                + $"<title>{escape article.Title}</title>"
                 + $"<link>{escape url}</link>"
                 + $"<guid isPermaLink=\"true\">{escape url}</guid>"
-                + $"<description>{escape entry.Description}</description>"
-                + $"<pubDate>{rfc822 entry.Date}</pubDate>"
+                + $"<description>{escape article.Description}</description>"
+                + $"<pubDate>{rfc822 article.Date}</pubDate>"
                 + "</item>")
             |> String.concat ""
 
@@ -55,9 +53,6 @@ module Feed =
         + "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
         + $"<sitemap><loc>{escape loc}</loc></sitemap>"
         + "</sitemapindex>"
-
-    let lastmod (date: DateOnly) =
-        date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
 
     let sitemap (config: SiteConfig) (entries: (string * string option) list) =
         let urls =

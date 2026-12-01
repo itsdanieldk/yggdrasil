@@ -24,15 +24,15 @@ let validateBaseUrl (source: string) (raw: string) =
         | _ -> false
 
     if trimmed = "" then
-        Error $"{source}: base URL is empty"
+        Error [ $"{source}: base URL is empty" ]
     elif not isAbsoluteHttp then
-        Error $"{source}: \"{trimmed}\" must be an absolute http(s) URL (e.g. https://example.com)"
+        Error [ $"{source}: \"{trimmed}\" must be an absolute http(s) URL (e.g. https://example.com)" ]
     else
         Ok(trimmed.TrimEnd '/' + "/")
 
 let validateProjectRoot (source: string) (root: string) =
     if not (Directory.Exists root) then
-        Error $"{source}: \"{root}\" does not exist"
+        Error [ $"{source}: \"{root}\" does not exist" ]
     else
         let missing =
             [ "global.json"; "site.yaml" ]
@@ -40,17 +40,21 @@ let validateProjectRoot (source: string) (root: string) =
 
         if not (List.isEmpty missing) then
             let names = String.concat " and " missing
-            Error $"{source}: \"{root}\" is not a Yggdrasil project root — missing {names}"
+            Error [ $"{source}: \"{root}\" is not a Yggdrasil project root — missing {names}" ]
         else
             Ok(Path.GetFullPath root)
 
-let rec private searchUpwards (dir: DirectoryInfo) =
-    if isNull dir then
-        None
-    elif File.Exists(Path.Combine(dir.FullName, "global.json")) then
-        Some dir.FullName
-    else
-        searchUpwards dir.Parent
+// The nearest folder above the running assembly that holds global.json.
+let tryFindProjectRoot () =
+    let rec search (dir: DirectoryInfo) =
+        if isNull dir then
+            None
+        elif File.Exists(Path.Combine(dir.FullName, "global.json")) then
+            Some dir.FullName
+        else
+            search dir.Parent
+
+    search (DirectoryInfo AppContext.BaseDirectory)
 
 let resolveProjectRoot (argv: string array) =
     match argv with
@@ -59,9 +63,9 @@ let resolveProjectRoot (argv: string array) =
         match env "SITE_ROOT" with
         | Some root -> validateProjectRoot "SITE_ROOT" root
         | None ->
-            match searchUpwards (DirectoryInfo AppContext.BaseDirectory) with
+            match tryFindProjectRoot () with
             | Some root -> validateProjectRoot "detected project root" root
-            | None -> Error "could not locate the project root (no global.json found above the assembly)"
+            | None -> Error [ "could not locate the project root (no global.json found above the assembly)" ]
 
 let resolveBaseUrl (configuredUrl: string) =
     match env "SITE_URL" with

@@ -12,13 +12,7 @@ let tests =
     testList "SiteConfig" [
 
         let withConfig (yaml: string) (f: Result<SiteConfig, string list> -> unit) =
-            let path = Path.Combine(Path.GetTempPath(), $"yggdrasil-site-{System.Guid.NewGuid():N}.yaml")
-            File.WriteAllText(path, yaml)
-
-            try
-                f (Site.load path)
-            finally
-                File.Delete path
+            withTempDir [ "site.yaml", yaml ] (fun dir -> f (Site.load (Path.Combine(dir, "site.yaml"))))
 
         let minimal =
             """

@@ -48,12 +48,6 @@ module Fragrance =
         | _, Some r when Double.IsNaN r || r < 0.0 || r > 10.0 -> Error [ $"{path}: rating {r} is outside 0-10" ]
         | _ -> Ok rating
 
-    let private validateUrl (path: string) (url: string) =
-        if Util.isSafeUrl url then
-            Ok url
-        else
-            Error [ $"{path}: url: \"{url}\" is not an http(s), mailto or site-relative URL" ]
-
     let decode (path: string) (id: string) (yaml: string) =
         result {
             let! dto = Yaml.parse<FragranceDto> deserializer path "YAML file" yaml
@@ -61,7 +55,7 @@ module Fragrance =
             let! () = Yaml.rejectUnknownKeys path allowedKeys yaml
             and! name = Util.required path "name" dto.Name
             and! house = Util.required path "house" dto.House
-            and! url = Util.required path "url" dto.Url |> Result.bind (validateUrl path)
+            and! url = Util.requiredUrl path "url" dto.Url
             and! rating = validateRating path wishlist (Option.ofNullable dto.Rating)
 
             return

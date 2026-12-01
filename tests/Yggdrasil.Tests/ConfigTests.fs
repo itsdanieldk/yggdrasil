@@ -1,8 +1,8 @@
 module Yggdrasil.Tests.ConfigTests
 
 open Yggdrasil.Generate
+open Yggdrasil.Tests.Support
 
-open System
 open System.IO
 
 open Expecto
@@ -11,22 +11,13 @@ open Expecto
 let tests =
     testList "Config" [
 
-        let withTempDir (files: string list) (f: string -> unit) =
-            let dir = Path.Combine(Path.GetTempPath(), $"yggdrasil-cfg-{Guid.NewGuid():N}")
-            Directory.CreateDirectory dir |> ignore
-
-            try
-                for name in files do
-                    File.WriteAllText(Path.Combine(dir, name), "")
-
-                f dir
-            finally
-                Directory.Delete(dir, true)
+        // Empty marker files are all validateProjectRoot looks for.
+        let withMarkers (names: string list) = withTempDir [ for name in names -> name, "" ]
 
         let expectError label result =
             match result with
             | Ok value -> failtestf "%s: expected Error, got Ok %A" label value
-            | Error(e: string) -> e
+            | Error(errors: string list) -> String.concat "\n" errors
 
         testList "base URL" [
             test "an absolute https URL is accepted and normalised with one trailing slash" {
@@ -37,7 +28,7 @@ let tests =
                 for input in inputs do
                     match Config.validateBaseUrl "SITE_URL" input with
                     | Ok url -> Expect.equal url "https://example.com/" $"normalised {input}"
-                    | Error e -> failtestf "expected Ok for %s, got: %s" input e
+                    | Error e -> failtestf "expected Ok for %s, got: %A" input e
             }
 
             test "http is accepted, for local and staging hosts" {
@@ -47,7 +38,7 @@ let tests =
                 // Assert
                 match result with
                 | Ok url -> Expect.equal url "http://localhost:8799/" "http is allowed"
-                | Error e -> failtestf "expected Ok, got: %s" e
+                | Error e -> failtestf "expected Ok, got: %A" e
             }
 
             test "a bare host is rejected — it would silently produce relative canonicals" {
@@ -105,19 +96,19 @@ let tests =
         testList "project root" [
             test "a directory with both marker files is accepted" {
                 // Arrange
-                withTempDir [ "global.json"; "site.yaml" ] (fun dir ->
+                withMarkers [ "global.json"; "site.yaml" ] (fun dir ->
                     // Act
                     let result = Config.validateProjectRoot "SITE_ROOT" dir
 
                     // Assert
                     match result with
                     | Ok resolved -> Expect.equal resolved (Path.GetFullPath dir) "returns the full path"
-                    | Error e -> failtestf "expected Ok, got: %s" e)
+                    | Error e -> failtestf "expected Ok, got: %A" e)
             }
 
             test "a directory missing site.yaml is rejected, naming the file" {
                 // Arrange
-                withTempDir [ "global.json" ] (fun dir ->
+                withMarkers [ "global.json" ] (fun dir ->
                     // Act
                     let error = Config.validateProjectRoot "SITE_ROOT" dir |> expectError "no site.yaml"
 

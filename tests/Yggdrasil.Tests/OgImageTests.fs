@@ -4,7 +4,6 @@ open Yggdrasil.Content
 open Yggdrasil.Generate
 open Yggdrasil.Tests.Support
 
-open System
 open System.IO
 
 open Expecto
@@ -29,9 +28,6 @@ let private pngSize (path: string) =
 
     readInt 16, readInt 20
 
-let private mkTmp () =
-    Path.Combine(Path.GetTempPath(), "yggdrasil-og-" + Guid.NewGuid().ToString "N")
-
 let private noteWith id title tags =
     { Fixtures.note id with
         Title = title
@@ -43,14 +39,12 @@ let tests =
     testList "OgImage" [
         test "writes a 1200x630 card for the default page and every note/project, at the paths the head/JSON-LD reference" {
             // Arrange
-            let tmp = mkTmp ()
-
             let cards =
                 Site.defaultOgImagePath
                 :: [ for n in content.Notes -> Site.ogImagePath "notes" n.Id ]
-                @ [ for p in content.Projects -> Site.ogImagePath "projects" p.Id ]
+                @ [ for p in content.Projects -> Site.ogImagePath "projects" p.Article.Id ]
 
-            try
+            withTempDir [] (fun tmp ->
                 // Act
                 let result = OgImage.generateAll config fontsDir tmp content.Notes content.Projects
                 Expect.isOk result "every card is drawn"
@@ -59,37 +53,30 @@ let tests =
                 for rel in cards do
                     let file = Path.Combine(tmp, rel.TrimStart '/')
                     Expect.isTrue (File.Exists file) $"a card exists at {rel}"
-                    Expect.equal (pngSize file) (1200, 630) $"{rel} is 1200x630"
-            finally
-                Directory.Delete(tmp, true)
+                    Expect.equal (pngSize file) (1200, 630) $"{rel} is 1200x630")
         }
 
         test "renders long titles, empty tags, and more than three tags without error" {
             // Arrange
-            let tmp = mkTmp ()
-
             let notes =
                 [ noteWith "long-title" (String.replicate 30 "Verylongword ") [ "a"; "b"; "c"; "d"; "e" ]
                   noteWith "short-no-tags" "Hi" [] ]
 
-            try
+            withTempDir [] (fun tmp ->
                 // Act
                 Expect.isOk (OgImage.generateAll Fixtures.config fontsDir tmp notes []) "every card is drawn"
 
                 // Assert
                 for n in notes do
                     let file = Path.Combine(tmp, (Site.ogImagePath "notes" n.Id).TrimStart '/')
-                    Expect.equal (pngSize file) (1200, 630) $"{n.Id} is 1200x630"
-            finally
-                Directory.Delete(tmp, true)
+                    Expect.equal (pngSize file) (1200, 630) $"{n.Id} is 1200x630")
         }
 
         test "text the card font cannot draw is an error naming the characters, not an empty box" {
             // Arrange
-            let tmp = mkTmp ()
             let notes = [ noteWith "arrow" "F# → Scala" [ "λ-calculus" ] ]
 
-            try
+            withTempDir [] (fun tmp ->
                 // Act
                 let result = OgImage.generateAll Fixtures.config fontsDir tmp notes []
 
@@ -101,9 +88,6 @@ let tests =
                     Expect.stringContains joined "/og/notes/arrow.png" "names the card"
                     Expect.stringContains joined "\"→\"" "names the character in the title"
                     Expect.stringContains joined "\"λ\"" "names the character in the tag"
-                    Expect.isFalse (Directory.Exists tmp) "draws nothing when a card would be broken"
-            finally
-                if Directory.Exists tmp then
-                    Directory.Delete(tmp, true)
+                    Expect.isEmpty (Directory.GetFileSystemEntries tmp) "draws nothing when a card would be broken")
         }
     ]

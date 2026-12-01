@@ -16,13 +16,9 @@ function applyTheme(theme) {
   window.__theme?.toggle(dark)
 }
 
+// The theme script in the page head owns reading the stored theme, so both agree on what counts as unset.
 function updateThemeButtonStates() {
-  let stored = null
-  try {
-    stored = localStorage.theme ?? null
-  } catch {
-    // localStorage unavailable
-  }
+  const stored = window.__theme?.read()
   const active = stored === "light" || stored === "dark" ? stored : "system"
   for (const { id, theme } of THEME_BUTTONS) {
     document.getElementById(id)?.setAttribute("aria-pressed", String(theme === active))

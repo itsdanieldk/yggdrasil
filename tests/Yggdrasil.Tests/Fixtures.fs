@@ -3,7 +3,6 @@ module Yggdrasil.Tests.Fixtures
 open Yggdrasil.Content
 
 open System
-open System.IO
 
 // Format tests assert exact output, so they run against this fixed identity and content rather than
 // site.yaml and content/: editing a note or the tagline must not break an unrelated test. Only the
@@ -49,16 +48,17 @@ let note (id: string) : Note =
       Featured = false }
 
 let project (id: string) : Project =
-    { Id = id
-      Title = $"A project called {id}"
-      Description = "A project used as a test fixture."
-      Date = DateOnly(2023, 6, 1)
-      UpdatedDate = None
-      Body = "<p>Body text.</p>"
-      ReadingTime = "1 min read"
-      Tags = [ "F#" ]
-      Draft = false
-      Featured = false
+    { Article =
+        { Id = id
+          Title = $"A project called {id}"
+          Description = "A project used as a test fixture."
+          Date = DateOnly(2023, 6, 1)
+          UpdatedDate = None
+          Body = "<p>Body text.</p>"
+          ReadingTime = "1 min read"
+          Tags = [ "F#" ]
+          Draft = false
+          Featured = false }
       DemoUrl = None
       RepoUrl = Some $"https://github.com/example/{id}" }
 
@@ -94,17 +94,6 @@ let content: SiteContent =
 let requiredPageFiles =
     [ for id in SiteContent.requiredPages -> $"pages/{id}/index.md", $"---\ntitle: {id}\ndescription: D\n---\nbody\n" ]
 
-// Writes the files under a fresh temporary content root, runs f against it, then deletes the root.
+// Runs f against a temporary content root holding the files.
 let withContentRoot (files: (string * string) list) (f: ContentPaths -> 'a) =
-    let root = Path.Combine(Path.GetTempPath(), $"yggdrasil-content-{Guid.NewGuid():N}")
-    Directory.CreateDirectory root |> ignore
-
-    try
-        for relative, text in files do
-            let path = Path.Combine(root, relative)
-            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
-            File.WriteAllText(path, text)
-
-        f { ContentRoot = root; GrammarRoot = Support.contentPaths.GrammarRoot }
-    finally
-        Directory.Delete(root, true)
+    Support.withTempDir files (fun root -> f { ContentRoot = root; GrammarRoot = Support.contentPaths.GrammarRoot })
